@@ -965,7 +965,7 @@ function updateCamera(dt){
   let fx=(minX+maxX)/2,fz=(minZ+maxZ)/2,fy=1.2+Math.max(0,minY)*.35+Math.max(0,maxY)*.42;
   const spread=Math.hypot(maxX-minX,(maxZ-minZ)*.8);
   const halfH=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)),halfW=halfH*aspect;
-  let dist=clamp(Math.max((spread/2+5.5)/halfW,((maxZ-minZ)*.5+4.2+maxY*.6)/halfH,16.5),16.5,38);
+  let dist=clamp(Math.max((spread/2+6.8)/halfW,((maxZ-minZ)*.5+5+maxY*.6)/halfH,19.5),19.5,40);   // a wider frame: the floor around the fight (crates, items) stays in view
   fx=clamp(fx,-10.5,10.5);fz=clamp(fz,-6,5);
   const intro=world.roundNo===1&&world.intro>1.8&&started?Math.min(1,(world.intro-1.8)/1.8):0;dist+=intro*9;fy+=intro*1.5;
   if(focusShot&&performance.now()<focusShot.until){fx=focusShot.x;fy=focusShot.y;fz=focusShot.z;dist=focusShot.dist;}else focusShot=null;
