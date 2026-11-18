@@ -4,13 +4,13 @@ Three.js 网页 3D 乱斗游戏，向 PS2《One Piece Grand Battle》的玩法�
 
 - 仓库：https://github.com/ziyang0621/grand-brawl-arena ，当前工作分支 `touch-controls`（其他分支：`grand-battle-style`）
 - 在线试玩（Claude Artifact，最新版本随每次改动重新发布）：https://claude.ai/artifact/9EdGnDu6DsdakPJZVRUuQK
-- 更详细的历史与设计决策见 `PROGRESS.md`（按版本倒序的开发日志，文件顶部是最新状态和接手须知）
+- **接手先读 `HANDOFF.md`**（当前状态、最近改动、未验证项、坑）。更详细的历史与设计决策见 `PROGRESS.md`（按版本倒序的开发日志，文件顶部是最新状态和接手须知）
 
 ## 运行与测试
 
 ```sh
 npm start          # 本地服务器，默认 http://127.0.0.1:4173/three-preview.html （端口用 PORT=4180 修改）
-npm test           # node --test tests/*.test.js ，258 项；最近验证与偶发失败见 PROGRESS.md
+npm test           # node --test tests/*.test.js ，321 项；最近验证与偶发失败见 PROGRESS.md
 ```
 
 Node.js 20+。`serve.js` 只公开**白名单**内的文件：新增 `.js` 模块必须加进 `serve.js` 的白名单，否则浏览器会 404。
@@ -74,8 +74,9 @@ Node.js 20+。`serve.js` 只公开**白名单**内的文件：新增 `.js` 模�
 | `arena-touch.js` | 触屏虚拟按键 |
 | `arena-session.js` | 联机输入有效期与再战规则 |
 | `arena.css` | 界面样式 |
-| `three-preview.html` | 入口页；`arena.js?v=N`、`arena.css?v=N` 的版本号在改动后必须手动加一，避免浏览器缓存（当前 `arena.js?v=83`） |
-| `arena-tripo.js` | Tripo 独立校准：模型前向、根节点偏移、步幅和强化刀材质；游戏与检视页共用 |
+| `three-preview.html` | 入口页；`arena.js?v=N`、`arena.css?v=N` 的版本号在改动后必须手动加一，避免浏览器缓存（当前 `arena.js?v=110`） |
+| `arena-tripo.js` | Tripo 独立校准：模型前向、根节点偏移、步幅和强化刀材质；表情贴片；头转向对手与头发/衣摆摆动着色器；游戏与检视页共用 |
+| `arena-monsters.js` | 场地怪物（触手、沙虫、雪怪拳头）的模型与动作，只做渲染 |
 
 ### 人物美术实现与接手步骤
 
