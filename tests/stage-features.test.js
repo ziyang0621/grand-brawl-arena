@@ -31,7 +31,7 @@ test('vents stay off in practice mode and standing clear is safe',()=>{
 });
 test('every vent and the hot spring sit on open floor away from spawns and decks',()=>{
   for(const id of STAGE_IDS)for(const o of [...(STAGES[id].vents||[]),...STAGES[id].zones.filter(z=>z.kind==='hotspring')]){
-    for(const [x,z] of [[-3.4,2],[3.4,2],[-4.5,2.5],[4.5,2.5]])assert.ok(Math.hypot(o.x-x,o.z-z)>(o.r||1)+.4,`${id} too close to spawn`);
+    for(const [x,z] of [[-3.4,2],[3.4,2],[-4.5,2.5],[4.5,2.5],[-8.6,2.4],[8.6,2.4],[-9.8,3.6],[9.8,3.6]])assert.ok(Math.hypot(o.x-x,o.z-z)>(o.r||1)+.4,`${id} too close to spawn`);
     for(const d of STAGES[id].platforms)assert.ok(Math.abs(o.x-d.x)>d.w/2+(o.r||1)||Math.abs(o.z-d.z)>d.d/2+(o.r||1),`${id} overlaps ${d.id}`);
   }
 });

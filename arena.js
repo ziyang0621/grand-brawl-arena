@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {createCloudVisual,updateCloudVisual} from './arena-clouds.js';
-import {STEP,createWorld,step,jump,attack,heavy,grab,bomb,skill,dodge,sprint,toggleAim,predictBomb} from './arena-core.js';
+import {STEP,EDGE,createWorld,step,jump,attack,heavy,grab,bomb,skill,dodge,sprint,toggleAim,predictBomb} from './arena-core.js';
 import {CHARACTERS,CHARACTER_IDS,STAGES,STAGE_IDS,SLOT_COLORS,SLOT_LABELS,characterOf,formatBounty,fighterLine} from './arena-roster.js';
 import {createTouchControls,isTouchDevice} from './arena-touch.js';
 import {ConnectionAttempt,InputLease,cleanInput,neutralInput,sameRound,voteRematch} from './arena-session.js';
@@ -41,7 +41,7 @@ let guestChar='guardian';
 
 // ---- Stage and fighter models follow the authoritative world (also on the guest). ----
 let stage=null;
-const waveMesh=new THREE.Mesh(new THREE.BoxGeometry(34,1.4,19),new THREE.MeshBasicMaterial({color:'#77dded',transparent:true,opacity:0,depthWrite:false}));waveMesh.position.y=.25;waveMesh.visible=false;scene.add(waveMesh);
+const waveMesh=new THREE.Mesh(new THREE.BoxGeometry(40,1.4,22.8),new THREE.MeshBasicMaterial({color:'#77dded',transparent:true,opacity:0,depthWrite:false}));waveMesh.position.y=.25;waveMesh.visible=false;scene.add(waveMesh);
 function ensureStage(){
   const id=STAGES[world.stage]?world.stage:'port';if(stage?.id===id)return;
   if(stage)disposeStage(stage);stage=buildStage(id);stage.id=id;scene.add(stage.group);
@@ -1016,8 +1016,8 @@ function updateCamera(dt){
   let fx=(minX+maxX)/2,fz=(minZ+maxZ)/2,fy=1.2+Math.max(0,minY)*.35+Math.max(0,maxY)*.42;
   const spread=Math.hypot(maxX-minX,(maxZ-minZ)*.8);
   const halfH=Math.tan(THREE.MathUtils.degToRad(camera.fov/2)),halfW=halfH*aspect;
-  let dist=clamp(Math.max((spread/2+6.8)/halfW,((maxZ-minZ)*.5+5+maxY*.6)/halfH,19.5),19.5,40);   // a wider frame: the floor around the fight (crates, items) stays in view
-  fx=clamp(fx,-10.5,10.5);fz=clamp(fz,-6,5);
+  let dist=clamp(Math.max((spread/2+7.4)/halfW,((maxZ-minZ)*.5+5.4+maxY*.6)/halfH,20.5),20.5,45);   // a wider frame: the floor around the fight (crates, items) stays in view
+  fx=clamp(fx,-13.2,13.2);fz=clamp(fz,-7.4,6.4);
   const intro=world.roundNo===1&&world.intro>1.8&&started?Math.min(1,(world.intro-1.8)/1.8):0;dist+=intro*9;fy+=intro*1.5;
   let closeUp=false;
   if(focusShot){focusShot.left-=dt;if(focusShot.left>0){fx=focusShot.x;fy=focusShot.y;fz=focusShot.z;dist=focusShot.dist;closeUp=true;}else focusShot=null;}
@@ -1187,19 +1187,22 @@ function laneTexture(kind){
   g.strokeStyle=kind==='snowball'?'#ffffff':'#fff3a0';g.lineWidth=11;g.lineJoin='miter';g.beginPath();g.moveTo(88,8);g.lineTo(38,32);g.lineTo(88,56);g.stroke();
   const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;t.repeat.set(9,1);t.colorSpace=THREE.SRGBColorSpace;laneTextures.set(kind,t);return t;
 }
+const stageEdgeX=()=>STAGES[world.stage]?.edge?EDGE.x:14.5;
 function cannonLauncher(side,z){
-  const g=new THREE.Group();g.position.set(side*15.7,.95,z);g.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+  const edgeX=stageEdgeX();
+  const g=new THREE.Group();g.position.set(side*(edgeX+1.2),.95,z);g.rotation.y=side>0?-Math.PI/2:Math.PI/2;
   const barrel=cylinder(.4,.5,2.1,'#2b2f36',g,0,.1,.5);barrel.rotation.x=Math.PI/2;
   cylinder(.55,.55,.22,'#3a3f48',g,0,.1,-.55).rotation.x=Math.PI/2;
   for(const wx of [-.6,.6]){const wheel=cylinder(.55,.55,.18,'#6b4128',g,wx,-.35,0,14);wheel.rotation.z=Math.PI/2;}
   box(1.1,.3,1.6,'#5a3622',g,0,-.4,0);
   const glow=new THREE.Mesh(new THREE.SphereGeometry(.42,12,10),new THREE.MeshBasicMaterial({color:'#ff7a2a',transparent:true,opacity:0,depthWrite:false}));glow.position.set(0,.1,1.6);g.add(glow);
   ink(g,.05);scene.add(g);
-  const crew=crewMate('sailor');crew.position.set(side*14.9,.15,z+2);crew.rotation.y=g.rotation.y;scene.add(crew);
+  const crew=crewMate('sailor');crew.position.set(side*(edgeX+.4),.15,z+2);crew.rotation.y=g.rotation.y;scene.add(crew);
   return {g,glow,barrel,crew};
 }
 function snowmanLauncher(side,z){
-  const g=new THREE.Group();g.position.set(side*15.1,0,z);g.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+  const edgeX=stageEdgeX();
+  const g=new THREE.Group();g.position.set(side*(edgeX+.6),0,z);g.rotation.y=side>0?-Math.PI/2:Math.PI/2;
   const crew=crewMate('islander');crew.position.set(0,0,0);g.add(crew);
   const ball=sphere(1,'#ffffff',g,0,.75,1.5,14);
   ink(g,.05);scene.add(g);return {g,crew,lean:crew,ball};
@@ -1208,12 +1211,12 @@ function removeLauncher(l){
   for(const root of [l.g,l.crew])if(root&&root.parent===scene){scene.remove(root);root.traverse(o=>{if(!o.userData.ink){o.geometry?.dispose();}if(o.material&&!isSharedMaterial(o.material)&&o.material.side!==THREE.BackSide)o.material.dispose();});}
 }
 function startHazardWarning(e){
-  const cannon=e.kind==='cannon',side=e.side,dir=-side;
+  const cannon=e.kind==='cannon',side=e.side,dir=-side,span=stageEdgeX()*2+2;
   const lane=new THREE.Group();lane.position.set(0,.12,e.z);
-  const base=new THREE.Mesh(new THREE.PlaneGeometry(31,2.5),new THREE.MeshBasicMaterial({color:cannon?'#ff4a2a':'#ff3b3b',transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide}));base.rotation.x=-Math.PI/2;lane.add(base);
-  const tex=laneTexture(e.kind).clone();tex.needsUpdate=true;tex.wrapS=THREE.RepeatWrapping;tex.repeat.set(dir<0?9:-9,1);
-  const chev=new THREE.Mesh(new THREE.PlaneGeometry(31,2.3),new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:.75,depthWrite:false,side:THREE.DoubleSide}));chev.rotation.x=-Math.PI/2;chev.position.y=.01;lane.add(chev);
-  for(const dz of [-1.25,1.25]){const edge=new THREE.Mesh(new THREE.PlaneGeometry(31,.09),new THREE.MeshBasicMaterial({color:'#ff3b2a',transparent:true,opacity:.9,depthWrite:false}));edge.rotation.x=-Math.PI/2;edge.position.set(0,.02,dz);lane.add(edge);}
+  const base=new THREE.Mesh(new THREE.PlaneGeometry(span,2.5),new THREE.MeshBasicMaterial({color:cannon?'#ff4a2a':'#ff3b3b',transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide}));base.rotation.x=-Math.PI/2;lane.add(base);
+  const tex=laneTexture(e.kind).clone();tex.needsUpdate=true;tex.wrapS=THREE.RepeatWrapping;tex.repeat.set(dir<0?11:-11,1);
+  const chev=new THREE.Mesh(new THREE.PlaneGeometry(span,2.3),new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:.75,depthWrite:false,side:THREE.DoubleSide}));chev.rotation.x=-Math.PI/2;chev.position.y=.01;lane.add(chev);
+  for(const dz of [-1.25,1.25]){const edge=new THREE.Mesh(new THREE.PlaneGeometry(span,.09),new THREE.MeshBasicMaterial({color:'#ff3b2a',transparent:true,opacity:.9,depthWrite:false}));edge.rotation.x=-Math.PI/2;edge.position.set(0,.02,dz);lane.add(edge);}
   scene.add(lane);
   const launcher=cannon?cannonLauncher(side,e.z):snowmanLauncher(side,e.z);
   const el=document.createElement('div');el.className='alert '+(cannon?'':'snow ')+(side>0?'right':'left');el.innerHTML=`<b>!</b><span class="arrow">${side>0?'◀':'▶'}</span><span class="bar"><i></i></span>`;alertsEl().append(el);
@@ -1221,15 +1224,16 @@ function startHazardWarning(e){
   announce(cannon?'船员点燃了大炮！这一条线要中弹，横向躲开或跳起来':'岛民在搓雪球要扔了！横向躲开或跳起来');tone(760,.12,'square',.05);
 }
 function updateWarnings(dt){
+  const edgeX=stageEdgeX();
   for(let i=warnings.length-1;i>=0;i--){
     const w=warnings[i];w.t+=dt;const k=Math.min(1,w.t/w.delay),left=w.delay-w.t,cannon=w.kind==='cannon';
     // Fired: either the shot has left (event) or the timer ran out. The launcher hangs around a moment for its recoil.
     if(!w.fired&&(left<=0||!(world.cannonballs||[]).some(c=>c.id===w.id&&c.delay>0))){w.fired=true;w.after=0;w.el.remove();w.lane.visible=false;
-      if(cannon){starBurst({x:w.side*14.2,y:1.2,z:w.z},2,'#ffe27a',0,.2);for(let j=0;j<5;j++){const puff=fxMesh(smokeGeo,'#6a6c76',scene,w.side*14+(Math.random()-.5)*.6,1.1,w.z+(Math.random()-.5)*.6,.6,false);effects.push({m:puff,life:.8,max:.8,smoke:.5,keepGeo:true,v:new THREE.Vector3(-w.side*1.5,.5,(Math.random()-.5)*.6)});}shakeCam(.12);}
-      else{dust(w.side*14.6,0,w.z,8,1.6);particles({x:w.side*14.6,y:.8,z:w.z},'#ffffff',10);}}
+      if(cannon){starBurst({x:w.side*(edgeX-.3),y:1.2,z:w.z},2,'#ffe27a',0,.2);for(let j=0;j<5;j++){const puff=fxMesh(smokeGeo,'#6a6c76',scene,w.side*(edgeX-.5)+(Math.random()-.5)*.6,1.1,w.z+(Math.random()-.5)*.6,.6,false);effects.push({m:puff,life:.8,max:.8,smoke:.5,keepGeo:true,v:new THREE.Vector3(-w.side*1.5,.5,(Math.random()-.5)*.6)});}shakeCam(.12);}
+      else{dust(w.side*(edgeX+.1),0,w.z,8,1.6);particles({x:w.side*(edgeX+.1),y:.8,z:w.z},'#ffffff',10);}}
     if(w.fired){
       w.after+=dt;const r=Math.min(1,w.after/.5);
-      if(cannon){w.launcher.g.position.x=w.side*(15.7+Math.sin(r*Math.PI)*.7);poseCannonCrew(w.launcher.crew,1,world.tick*STEP,true,w.after);}
+      if(cannon){w.launcher.g.position.x=w.side*(edgeX+1.2+Math.sin(r*Math.PI)*.7);poseCannonCrew(w.launcher.crew,1,world.tick*STEP,true,w.after);}
       else{w.launcher.ball.visible=false;poseSnowCrew(w.launcher.crew,1,world.tick*STEP,true,w.after);}
       if(w.after>1.5){removeLauncher(w.launcher);scene.remove(w.lane);w.lane.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});w.tex.dispose();warnings.splice(i,1);}
       continue;
@@ -1239,12 +1243,12 @@ function updateWarnings(dt){
     w.base.material.opacity=.16+.16*Math.abs(Math.sin(w.t*(4+k*10)));w.chev.material.opacity=.45+.4*k;
     // Launcher winds up: cannon glows and trembles, the snowman leans back and rocks the ball.
     if(cannon){poseCannonCrew(w.launcher.crew,k,w.t,false,0);const shake=Math.sin(w.t*40)*.03*k;w.launcher.g.position.z=w.z+shake;w.launcher.glow.material.opacity=.25+.7*k*Math.abs(Math.sin(w.t*(6+k*14)));w.launcher.glow.scale.setScalar(.6+k*.7);
-      w.spark-=dt;if(w.spark<=0){w.spark=.07;const m=fxMesh(shardGeo,'#ffd066',scene,w.side*16.4,1.4,w.z+(Math.random()-.5)*.3,1,true);m.scale.setScalar(.09);effects.push({m,life:.35,max:.35,chunk:true,keepGeo:true,v:new THREE.Vector3(-w.side*.6,1.6+Math.random(),(Math.random()-.5)),spin:new THREE.Vector3(4,6,2),floor:-5});}}
+      w.spark-=dt;if(w.spark<=0){w.spark=.07;const m=fxMesh(shardGeo,'#ffd066',scene,w.side*(edgeX+1.9),1.4,w.z+(Math.random()-.5)*.3,1,true);m.scale.setScalar(.09);effects.push({m,life:.35,max:.35,chunk:true,keepGeo:true,v:new THREE.Vector3(-w.side*.6,1.6+Math.random(),(Math.random()-.5)),spin:new THREE.Vector3(4,6,2),floor:-5});}}
     else{poseSnowCrew(w.launcher.crew,k,w.t,false,0);w.launcher.ball.scale.setScalar(.3+.5*k);w.launcher.ball.rotation.z-=dt*6*(1+k*3);const lift=Math.max(0,(k-.7)/.3);w.launcher.ball.position.set(0,.3+.4*k+lift*1.9,1.5-lift*.9);}
     // Beeps quicken toward the launch.
-    const marks=[.35,.6,.78,.9];while(w.beeps<marks.length&&k>=marks[w.beeps]){audio.play('warn',{k:w.beeps+1.5,x:w.side*14});w.beeps++;}
+    const marks=[.35,.6,.78,.9];while(w.beeps<marks.length&&k>=marks[w.beeps]){audio.play('warn',{k:w.beeps+1.5,x:w.side*(edgeX-.5)});w.beeps++;}
     // Edge alert follows the launcher on screen.
-    const v=new THREE.Vector3(w.side*14.6,1.4,w.z).project(camera);
+    const v=new THREE.Vector3(w.side*(edgeX+.1),1.4,w.z).project(camera);
     let x=(v.x*.5+.5)*innerWidth,y=(-v.y*.5+.5)*innerHeight;
     x=clamp(x,58,innerWidth-58);y=clamp(y,110,innerHeight-Math.min(200,innerHeight*.3));
     const pulse=1+.12*Math.sin(w.t*(6+k*12));w.el.style.transform=`translate(${x.toFixed(0)}px,${y.toFixed(0)}px) scale(${(pulse*(1+k*.3)).toFixed(2)})`;
@@ -1361,7 +1365,7 @@ function updateVisuals(dt){
   for(const p of world.props||[]){let g=propModels.get(p.id);if(!g){g=containerModel();scene.add(g);propModels.set(p.id,g);}setContainerKind(g,p.kind);const over=p.heldBy!==null?carryOverhead(p.heldBy):null;if(over){g.position.set(over.p.x,over.p.y+over.h,over.p.z);g.rotation.set(0,0,0);}else{g.position.set(p.x,p.y-.45,p.z);g.rotation.x+=dt*4;g.rotation.z+=dt*5;}}for(const [id,g] of propModels)if(!(world.props||[]).some(p=>p.id===id)){scene.remove(g);propModels.delete(id);}
   const theme=THEMES[stage.id];
   for(const c of world.cannonballs||[]){let g=cannonModels.get(c.id);if(!g){g=c.kind==='rock'?mesh(new THREE.DodecahedronGeometry(.8,0),'#8a6a48',scene,0,0,0):(c.kind==='snowball'||c.kind==='rollball')?sphere(.72,'#f6fbff',scene,0,0,0):sphere(.36,theme.cannon,scene,0,0,0);ink(g,.04);cannonModels.set(c.id,g);}g.visible=!(c.delay>0);g.position.set(c.x,c.y,c.z);if(c.kind==='rollball'){g.scale.setScalar((c.size||.5)/.72);g.rotation.x+=dt*(c.vz||0)/Math.max(.4,c.size||.5);g.rotation.z-=dt*(c.vx||0)/Math.max(.4,c.size||.5);}else if(c.kind==='snowball')g.rotation.z-=dt*(c.vx||0)/.72;else g.rotation.x+=dt*(c.kind==='rock'?3:7);}for(const [id,g] of cannonModels)if(!(world.cannonballs||[]).some(c=>c.id===id)){scene.remove(g);cannonModels.delete(id);}
-  waveMesh.visible=(world.waveTime||0)>0;const sandstorm=stage.id==='desert';waveMesh.scale.set(sandstorm?1.2:1,sandstorm?4:stage.id==='snow'?1.7:1,1);document.body.classList.toggle('sandstorm',waveMesh.visible&&sandstorm);if(waveMesh.visible){waveMesh.material.opacity=(sandstorm?.18:.3)+Math.sin(world.tick*.2)*.06;waveMesh.position.x=-(world.waveDir||1)*10+(2.2-world.waveTime)*(world.waveDir||1)*10;}
+  waveMesh.visible=(world.waveTime||0)>0;const sandstorm=stage.id==='desert';waveMesh.scale.set(sandstorm?1.2:1,sandstorm?4:stage.id==='snow'?1.7:1,1);document.body.classList.toggle('sandstorm',waveMesh.visible&&sandstorm);if(waveMesh.visible){waveMesh.material.opacity=(sandstorm?.18:.3)+Math.sin(world.tick*.2)*.06;waveMesh.position.x=-(world.waveDir||1)*12.5+(2.2-world.waveTime)*(world.waveDir||1)*12.5;}
   while(pickupModels.length<world.pickups.length){const g=new THREE.Group();
     const core=sphere(.28,'#29394b',g,0,.4,0);core.scale.x=1.25;
     const band=new THREE.Group();g.add(band);const flesh=sphere(.27,'#b9542e',band,-.1,.42,0);flesh.scale.set(1.25,1,1);cylinder(.05,.05,.5,'#fff4e0',band,.28,.42,0).rotation.z=Math.PI/2;sphere(.08,'#fff4e0',band,.52,.47,0);sphere(.08,'#fff4e0',band,.52,.37,0);

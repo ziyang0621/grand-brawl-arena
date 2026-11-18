@@ -10,7 +10,7 @@ const hazards=stage=>{const w=createWorld({stage});w.online=true;w.crates=[];w.n
 test('every stage has its own decks, terrain and hazard pair',()=>{
   const sig=id=>JSON.stringify([STAGES[id].platforms.map(p=>[p.x,p.z,p.top]),STAGES[id].zones.map(z=>z.kind),STAGES[id].waveKind,STAGES[id].cannonKind]);
   assert.equal(new Set(STAGE_IDS.map(sig)).size,3);
-  for(const id of STAGE_IDS)for(const [x,z] of [[-3.4,2],[3.4,2]])assert.equal(zoneAt(STAGES[id],x,z),null,`${id} spawn is on normal ground`);
+  for(const id of STAGE_IDS)for(const [x,z] of [[-3.4,2],[3.4,2],[-8.6,2.4],[8.6,2.4]])assert.equal(zoneAt(STAGES[id],x,z),null,`${id} spawn is on normal ground`);
 });
 test('quicksand slows walking, pulls toward the middle and weakens jumps',()=>{
   const sand=STAGES.desert.zones[0],normal=walk(STAGES.port,sand.x-1.5,sand.z,.6,{x:1}),slow=walk(STAGES.desert,sand.x-1.5,sand.z,.6,{x:1});

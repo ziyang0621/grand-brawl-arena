@@ -91,14 +91,14 @@ export function poseSnowCrew(c,k,t,fired,after){
 // Cheering onlookers at the back edge of each stage: idle sway, now and then a jump with both arms up.
 // [x, z, y, look, facing offset]; kept outside the playable z range (|z| <= 8).
 const CROWD={
-  port:{kind:'sailor',spots:[[-7.5,-8.6,.7],[-5,-8.7,.7],[5,-8.7,.7],[7.5,-8.6,.7]]},
-  desert:{kind:'desert',spots:[[-12.5,-9.6,0],[-10.5,-10.4,0],[10.5,-10.4,0],[12.5,-9.6,0]]},
-  snow:{kind:'islander',spots:[[-12.5,-9.6,0],[-10.5,-10.4,0],[10.5,-10.4,0],[12.5,-9.6,0]]}
+  port:{kind:'sailor',spots:[[-9.2,-10.4,.7],[-6.2,-10.5,.7],[6.2,-10.5,.7],[9.2,-10.4,.7]]},
+  desert:{kind:'desert',spots:[[-14.8,-11.6,0],[-12.4,-12.4,0],[12.4,-12.4,0],[14.8,-11.6,0]]},
+  snow:{kind:'islander',spots:[[-14.8,-11.6,0],[-12.4,-12.4,0],[12.4,-12.4,0],[14.8,-11.6,0]]}
 };
 export function addCrowd(group,stageId,anim){
   const cfg=CROWD[stageId]||CROWD.port,mates=[];
   cfg.spots.forEach(([x,z,y],i)=>{
-    const m=crewMate(cfg.kind);m.position.set(x,y,z);m.rotation.y=Math.sign(-x)*.35;m.scale.setScalar(1.2);
+    const m=crewMate(cfg.kind);m.position.set(x,y,z);m.rotation.y=Math.sign(-x)*.35;m.scale.setScalar(.92);
     group.add(m);mates.push({m,ph:i*1.7});
   });
   // React to the fight: cheer(1) is a roar (K.O., finisher), smaller values are a ripple for a good hit.

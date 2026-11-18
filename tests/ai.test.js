@@ -47,3 +47,12 @@ test('danger avoidance remains disabled for practice and network players',()=>{
     for(let i=0;i<40;i++)step(w,{});assert.equal(p.x,4);assert.equal(p.z,5);
   }
 });
+test('open stages spawn duelists wide apart and CPU resets spacing and uses held items instead of hoarding',()=>{
+  const w=createWorld({stage:'port',chars:['swordsman','guardian']});
+  assert.ok(Math.abs(w.fighters[1].x-w.fighters[0].x)>=16,'duel spawns leave room to breathe and loot');
+  w.intro=0;w.crates=[];w.nextCannonTick=1e8;w.nextWaveTick=1e8;
+  const [q,p]=w.fighters;Object.assign(q,{x:0,z:2});Object.assign(p,{x:2,z:2,item:'bomb',closeTicks:209});
+  for(let i=0;i<140;i++)step(w,{});
+  assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>3.8,'CPU backs off to midrange after a prolonged close scrum');
+  assert.equal(p.item,null,'CPU throws its held bomb once at midrange instead of hoarding it');
+});

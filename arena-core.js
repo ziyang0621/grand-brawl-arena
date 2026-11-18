@@ -8,8 +8,9 @@ export const PLATFORMS=STAGES.classic.platforms;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 // Four-fighter free-for-all starts from the corners of the open floor, clear of decks and terrain zones.
-const DUEL_SPAWNS=[[-3.4,2],[3.4,2]],BRAWL_SPAWNS=[[-4.5,2.5],[4.5,2.5],[-4.5,-3],[4.5,-3]];
-const CRATE_SPAWNS=[[-11,-6],[-7,-4],[-2,3],[4,-4],[8,4],[11,-6],[0,5],[-4,-6]];
+const CLASSIC_DUEL_SPAWNS=[[-3.4,2],[3.4,2]],CLASSIC_BRAWL_SPAWNS=[[-4.5,2.5],[4.5,2.5],[-4.5,-3],[4.5,-3]];
+const WIDE_DUEL_SPAWNS=[[-8.6,2.4],[8.6,2.4]],WIDE_BRAWL_SPAWNS=[[-9.8,3.6],[9.8,3.6],[-9.8,-3.2],[9.8,-3.2]];
+const CRATE_SPAWNS=[[-13.6,-6.2],[-11.4,4.2],[-7,-4],[-2,3],[4,-4],[8,4],[11.4,4.2],[13.6,-6.2],[0,6],[-4,-6]];
 export function supported(x,z,p,r=0){return Math.abs(x-p.x)<=p.w/2+r&&Math.abs(z-p.z)<=p.d/2+r;}
 export function createFighter(id,x,z,char=DEFAULT_CHARS[id===1?1:0]){return {id,team:id,char:CHARACTERS[char]?char:DEFAULT_CHARS[id===1?1:0],x,y:0,z,spawnX:x,spawnZ:z,vx:0,vy:0,vz:0,respawnTimer:0,lives:1,climbing:false,vulnTime:0,fx:x<=0?1:-1,fz:0,hp:100,grounded:true,jumps:0,jumpBuffer:0,coyote:0,attackTime:0,attackCD:0,attackType:'light',combo:0,comboWindow:0,comboQueued:false,comboInput:null,hitDone:false,landTime:0,skillTime:0,skillLevel:1,skillCD:0,energy:1,energyMax:3,bombCD:0,dodgeCD:0,dodgeTime:0,stun:0,invuln:0,hurtTime:0,hurtKind:'melee',burnTime:0,virusTime:0,blocking:false,guardPrev:false,parryWindow:0,knocked:0,grabbed:0,grabbedBy:null,grabbedTarget:null,grabEscape:0,grabThrow:'forward',grabHoldTime:0,carrying:null,item:null,weapon:null,attackBoost:1,attackBoostTime:0,poisonTime:0,poisonTick:0,slowTime:0,walk:0,support:'ground'};}
 // Terrain zones are world state (a copy of the stage's), so the stage can change during a match: holes open, quicksand spreads, thrown traps appear.
@@ -17,9 +18,11 @@ const initialZones=id=>stageOf(id).zones.map((z,i)=>{const o={...z,id:z.id??'z'+
 // The stage as the simulation sees it right now: the static decks and rules plus this world's live zones.
 function dynStage(w){const b=stageOf(w.stage);b._ladders??=laddersOf(b);const d=Object.create(b);d.zones=w.zones||b.zones;return d;}
 export const SWALLOW_TIME=2.1;
-export const EDGE={x:14.5,zFront:8.5,zBack:-8.5,fall:-3.4,damage:25};
+export const EDGE={x:17.5,zFront:10.3,zBack:-10.3,fall:-3.4,damage:25};
 const outside=(x,z)=>Math.abs(x)>EDGE.x+.05||z>EDGE.zFront+.05;
-export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120;return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,training:false,online:false,stock:false,ended:false,winner:null,stage:options.stage||'classic',bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...(brawl?BRAWL_SPAWNS:DUEL_SPAWNS)[i],c),{team:teams[i]})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],events:[],pickups:[],pieces:makePieces(stageOf(options.stage||'classic')),crates:makeCrates(stageOf(options.stage||'classic')),zones:initialZones(options.stage||'classic'),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
+const stageBounds=w=>stageOf(w.stage).edge?{x:EDGE.x,z:EDGE.zFront}:{x:14.5,z:8.5};
+const spawnsFor=(stageId,brawl)=>stageOf(stageId).edge?(brawl?WIDE_BRAWL_SPAWNS:WIDE_DUEL_SPAWNS):(brawl?CLASSIC_BRAWL_SPAWNS:CLASSIC_DUEL_SPAWNS);
+export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120,stageId=options.stage||'classic',spawns=spawnsFor(stageId,brawl);return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,training:false,online:false,stock:false,ended:false,winner:null,stage:stageId,bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...spawns[i],c),{team:teams[i]})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],events:[],pickups:[],pieces:makePieces(stageOf(stageId)),crates:makeCrates(stageOf(stageId)),zones:initialZones(stageId),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
 function emit(w,type,data){w.events.push({type,...data});}
 // ---- Destructible set pieces: masts, pillars and ice columns block movement until they are broken. ----
 export const CANNON_WARN=1.5,SNOWBALL_WARN=1.6;
@@ -182,7 +185,8 @@ function hit(w,p,q,damage,force,options={}){
   // Juggle damage scaling keeps a full launcher combo around a third of the bar.
   if(wasAirborne&&(q.juggle||0)>0&&!options.grab)damage*=Math.max(.45,1-.17*q.juggle);
   if(q.vulnTime>0){damage*=1.25;q.vulnTime=Math.max(0,q.vulnTime-.3);}   // a shocked fighter takes more
-  q.hp=Math.max(0,q.hp-damage);q.hurtTime=.45;q.hurtKind=options.kind||'melee';if(options.kind==='bomb'||options.kind==='flameKick')q.burnTime=1.25;q.vx=fx*force;q.vz=fz*force;q.vy=force*.45;q.grounded=false;q.support=null;q.stun=brokeGuard?.52:.28;q.invuln=.25;
+  const kbForce=!options.grab&&stageOf(w.stage).edge&&!w.training&&(force>=8||damage>=18)?force*1.18:force;
+  q.hp=Math.max(0,q.hp-damage);q.hurtTime=.45;q.hurtKind=options.kind||'melee';if(options.kind==='bomb'||options.kind==='flameKick')q.burnTime=1.25;q.vx=fx*kbForce;q.vz=fz*kbForce;q.vy=force*.45;q.grounded=false;q.support=null;q.stun=brokeGuard?.52:.28;q.invuln=.25;
   w.hitStop=Math.max(w.hitStop,options.grab?.08:force>=8?.075:.055,hitFeel(p,options)?.stop||0);emit(w,'impact',{x:q.x,y:q.y+1.1,z:q.z,force,kind:options.kind||'melee'});
   if(options.grab){q.grabbed=2.2;q.grabbedBy=p.id;q.grabEscape=0;q.knocked=0;q.stun=0;q.vx=0;q.vz=0;q.vy=0;p.grabbedTarget=q.id;p.grabHoldTime=2.2;p.grabThrow='forward';}
   else if(force>=8||damage>=18){q.knocked=.82;emit(w,'knockdown',{x:q.x,y:q.y+1.1,z:q.z,id:q.id});}
@@ -236,7 +240,7 @@ function releaseGrab(w,holder,target,high=false,escaped=false){
 function dropHeld(w,p){
   if(p.grabbedTarget!==null){const target=w.fighters.find(q=>q.id===p.grabbedTarget);if(target)releaseGrab(w,p,target,false,true);else{p.grabbedTarget=null;p.grabHoldTime=0;}}
   const held=carriedObject(w,p);
-  if(held){held.heldBy=null;held.x=clamp(p.x,-14,14);held.z=clamp(p.z,-8,8);held.y=p.y+1;
+  if(held){const B=stageBounds(w);held.heldBy=null;held.x=clamp(p.x,-B.x+.5,B.x-.5);held.z=clamp(p.z,-B.z+.5,B.z-.5);held.y=p.y+1;
     if(p.carrying.kind==='crate'){held.falling=true;held.dropSpeed=0;}else{held.vx=0;held.vz=0;held.vy=0;held.life=3;}
     emit(w,'dropHeld',{id:p.id,x:held.x,y:held.y,z:held.z});}
   p.carrying=null;
@@ -282,7 +286,7 @@ function skillSpec(w,p,level){
 }
 function skillCenter(w,p,spec){
   if(spec.ahead)return {cx:p.x+p.fx*spec.ahead,cz:p.z+p.fz*spec.ahead};
-  if(spec.targeted){const q=nearestFoe(w,p);return q&&distance(p,q)<10?{cx:q.x,cz:q.z}:{cx:clamp(p.x+p.fx*4,-14,14),cz:clamp(p.z+p.fz*4,-8,8)};}
+  if(spec.targeted){const B=stageBounds(w),q=nearestFoe(w,p);return q&&distance(p,q)<10?{cx:q.x,cz:q.z}:{cx:clamp(p.x+p.fx*4,-B.x+.5,B.x-.5),cz:clamp(p.z+p.fz*4,-B.z+.5,B.z-.5)};}
   return {cx:p.x,cz:p.z};
 }
 export function skill(w,p,requestedLevel=1){
@@ -306,7 +310,7 @@ export const CINEMA_SPLASH=.75;   // the full-screen splash card that opens ever
 export const CINEMA_TIME=[0,2.7,3.3,3.9];
 function stepCinema(w,dt){
   const c=w.cinema;c.t+=dt;if(c.t<c.T)return;
-  w.cinema=null;
+  w.cinema=null;w.hitStop=0;
   const p=w.fighters.find(f=>f.id===c.id);
   for(const id of c.targets){const q=w.fighters.find(f=>f.id===id);if(!q||q.hp<=0)continue;
     q.hp=Math.max(0,q.hp-c.level*3);   // the special's own knockback (set when it hit) plays out after the cinematic
@@ -321,7 +325,7 @@ function breakStage(w,c,p){
   const stage=stageOf(w.stage);if(!stage.edge||c.ty>.6)return;                       // real stages, ground level only
   const ax=p?p.x:c.x,az=p?p.z:c.z,alongX=Math.abs(c.tx-ax)>=Math.abs(c.tz-az);
   const sand=stage.look==='stone',hw=sand?1.7:alongX?.75:1.9,hd=sand?1.7:alongX?1.9:.75;
-  let x=clamp(c.tx,-12.5,12.5),z=clamp(c.tz,-6.8,6.8);
+  let x=clamp(c.tx,-EDGE.x+2,EDGE.x-2),z=clamp(c.tz,-EDGE.zFront+2,EDGE.zFront-2);
   // keep the attacker (and anyone else still standing nearby who is not a target) on solid ground: slide the scar away along the attack line
   const dirX=alongX?Math.sign(c.tx-ax)||1:0,dirZ=alongX?0:Math.sign(c.tz-az)||1;
   for(let i=0;i<12&&Math.abs(ax-x)<hw+.6&&Math.abs(az-z)<hd+.6;i++){x+=dirX*.3;z+=dirZ*.3;}
@@ -368,7 +372,7 @@ function dropLoot(w,kind,x,z,fromY=0){
   if(kind==='keg'){kegBlast(w,x,fromY,z);return null;}
 const base=LOOT[kind]||LOOT.crate,own=(kind==='barrel'||kind==='chest')?STAGE_ITEM[w.stage]:null,types=own?[...base,own,own]:base,item=types[Math.floor(Math.random()*types.length)],y=floorAt(stageOf(w.stage),x,z,fromY);emit(w,'break',{x,y:y+.7,z,item,kind});w.pickups.push({type:item,x,y,z,life:24});return item;}
 function breakCrate(w,c,n){if(c.hp<=0||c.falling||c.heldBy!==null)return;c.hp=Math.max(0,c.hp-n);if(c.hp<=0){dropLoot(w,c.kind,c.x,c.z,c.y);c.respawnTick=w.tick+Math.round((9.5+Math.random()*3.5)/STEP);}}
-function updateCrates(w,dt){if(w.crates.some(c=>c.supply&&c.hp<=0))w.crates=w.crates.filter(c=>!(c.supply&&c.hp<=0));for(const c of w.crates){if(c.heldBy!==null){const p=w.fighters.find(p=>p.id===c.heldBy);if(p){c.x=p.x+p.fx*.3;c.z=p.z+p.fz*.3;c.y=p.y+2.15;}continue;}if(c.hp<=0&&!c.falling&&c.respawnTick&&w.tick>=c.respawnTick){const open=CRATE_SPAWNS.filter(([x,z])=>!stageOf(w.stage).platforms.some(d=>supported(x,z,d,.6))),[x,z]=c.home?[c.home.x,c.home.z]:(open[Math.floor(Math.random()*open.length)]||[0,5]);c.x=x;c.z=z;c.y=(c.floor??.48)+8.5;if(!c.home)c.kind=['barrel','crate','chest'][Math.floor(Math.random()*3)];c.hp=1;c.falling=true;c.dropSpeed=0;emit(w,'crateDrop',{id:c.id,x,z,kind:c.kind});}if(c.falling){c.dropSpeed=(c.dropSpeed||0)+24*dt;c.y-=c.dropSpeed*dt;if(c.y<=(c.floor??.48)){c.y=c.floor??.48;c.falling=false;emit(w,'crateLand',{id:c.id,x:c.x,y:c.y,z:c.z,kind:c.kind});}}}}
+function updateCrates(w,dt){const B=stageBounds(w);if(w.crates.some(c=>c.supply&&c.hp<=0))w.crates=w.crates.filter(c=>!(c.supply&&c.hp<=0));for(const c of w.crates){if(c.heldBy!==null){const p=w.fighters.find(p=>p.id===c.heldBy);if(p){c.x=p.x+p.fx*.3;c.z=p.z+p.fz*.3;c.y=p.y+2.15;}continue;}if(c.hp<=0&&!c.falling&&c.respawnTick&&w.tick>=c.respawnTick){const open=CRATE_SPAWNS.filter(([x,z])=>Math.abs(x)<B.x-1&&Math.abs(z)<B.z-1&&!stageOf(w.stage).platforms.some(d=>supported(x,z,d,.6))),[x,z]=c.home?[c.home.x,c.home.z]:(open[Math.floor(Math.random()*open.length)]||[0,5]);c.x=x;c.z=z;c.y=(c.floor??.48)+8.5;if(!c.home)c.kind=['barrel','crate','chest'][Math.floor(Math.random()*3)];c.hp=1;c.falling=true;c.dropSpeed=0;emit(w,'crateDrop',{id:c.id,x,z,kind:c.kind});}if(c.falling){c.dropSpeed=(c.dropSpeed||0)+24*dt;c.y-=c.dropSpeed*dt;if(c.y<=(c.floor??.48)){c.y=c.floor??.48;c.falling=false;emit(w,'crateLand',{id:c.id,x:c.x,y:c.y,z:c.z,kind:c.kind});}}}}
 // CPU decisions fire on their own jittered timers (from a seeded stream) rather than a shared global beat,
 // so no seat gets to act first in every exchange.
 function rnd(w){w.rngState=(Math.imul(w.rngState||12345,1664525)+1013904223)>>>0;return w.rngState/4294967296;}
@@ -428,14 +432,17 @@ function refuge(w,p){const stage=stageOf(w.stage);let best=null,bd=Infinity;for(
 const isKiter=p=>{const h=characterOf(p).heavy;return Boolean(h?.melee===false&&h.projectile&&h.projectile.speed>=12&&!h.projectile.boomerang);};
 function ai(w,p,q){
   if(w.training)return {x:0,z:0};
-  // Each CPU keeps its own rhythm; identical timers would let the first fighter in the update order always win the trade.
-  const beat=w.tick+p.id*41;
+  const B=stageBounds(w);
   const d=distance(p,q);faceTarget(p,q);
-  // Breathing room: after the rival is knocked down nearby, back off for a moment (as a human resets) instead of hovering over him. That pause is
-  // when both sides can break a crate or grab an item.
-  if(q.knocked>0&&!p.sawKnock){p.sawKnock=true;if(d<4.5)p.breatherUntil=w.tick+Math.round((1.2+rnd(w)*1.0)/STEP);}else if(q.knocked<=0)p.sawKnock=false;
-  const breather=(p.breatherUntil||0)>w.tick&&!q.pendingSkill;
-  const isRanged=isKiter(p),hv=characterOf(p).heavy||{},jReach=2.1;   // kiters (gunner, storm caller) fight with their ranged U; everyone else works the range between J and U
+  const isRanged=isKiter(p),foeKiter=isKiter(q),hv=characterOf(p).heavy||{},jReach=2.1;   // kiters (gunner, storm caller) fight with their ranged U; everyone else works the range between J and U
+  // PS2 Grand Battle rhythm: engage -> reset to midrange / scramble for crates & items -> re-engage, instead of gluing chest-to-chest forever.
+  // Against a ranged kiter who is already running away, melee fighters stay on them once they close the gap rather than backing into bullet range.
+  if(q.knocked>0&&!p.sawKnock){p.sawKnock=true;if(!foeKiter&&d<5.5)p.breatherUntil=w.tick+Math.round((1.5+rnd(w)*1.1)/STEP);}else if(q.knocked<=0)p.sawKnock=false;
+  if(!foeKiter&&d<3.1&&Math.abs(p.y-q.y)<1.4&&q.hp>0){p.closeTicks=(p.closeTicks||0)+1;if(p.closeTicks>=210){p.closeTicks=0;p.breatherUntil=w.tick+Math.round(((hv.projectile?1.5:1.0)+rnd(w)*(hv.projectile?1.0:.5))/STEP);}}
+  else p.closeTicks=Math.max(0,(p.closeTicks||0)-2);
+  if(!foeKiter&&p.combo===2&&p.attackConnected&&p.attackTime>0&&p.attackTime<.07&&!p.comboBacked){p.comboBacked=true;if(rnd(w)<(hv.projectile?.65:.45))p.breatherUntil=Math.max(p.breatherUntil||0,w.tick+Math.round(((hv.projectile?1.1:.8)+rnd(w)*.6)/STEP));}
+  else if(p.attackTime<=0)p.comboBacked=false;
+  const breather=p.y<.5&&(p.breatherUntil||0)>w.tick&&!q.pendingSkill;
   const hazards=[...w.clouds.filter(c=>c.life>0&&Math.abs(p.y+1-c.y)<2.8),
     ...w.bombs.filter(b=>b.kind==='bomb'&&b.life<.65&&Math.abs(p.y+1-b.y)<2.8).map(b=>({...b,radius:3})),
     ...w.cannonballs.filter(c=>c.kind==='rock').map(c=>({x:c.x,z:c.z,radius:1.8})),
@@ -452,7 +459,7 @@ function ai(w,p,q){
       let best=null;
       for(let i=0;i<8;i++){
         const angle=i*Math.PI/4,x=Math.cos(angle),z=Math.sin(angle);
-        const target={x:clamp(p.x+x*2,-14.3,14.3),z:clamp(p.z+z*2,-8.3,8.3)};
+        const target={x:clamp(p.x+x*2,-B.x+.2,B.x-.2),z:clamp(p.z+z*2,-B.z+.2,B.z-.2)};
         const score=Math.min(...hazards.map(h=>distance(target,h)-h.radius))-.01*distance(target,q);
         if(!best||score>best.score)best={x,z,score};
       }
@@ -493,7 +500,7 @@ function ai(w,p,q){
   }
   // A wound-up cannon or snowball has told us its lane: step out of it (after a human-like beat) or hop the snowball as it arrives.
   const lane=w.cannonballs.find(c=>(c.kind==='cannon'||c.kind==='snowball')&&Math.abs(c.z-p.z)<1.5&&p.y<1.5&&(c.delay>0?c.delay<(c.kind==='cannon'?CANNON_WARN:SNOWBALL_WARN)-.4:false));
-  if(lane&&!p.blocking){const away=p.z>=lane.z?1:-1,tz=clamp(lane.z+away*2.4,-8.2,8.2);if(Math.abs(tz-p.z)>.3&&Math.abs(tz)<8.3)return {x:0,z:Math.sign(tz-p.z)};}
+  if(lane&&!p.blocking){const away=p.z>=lane.z?1:-1,tz=clamp(lane.z+away*2.4,-B.z+.3,B.z-.3);if(Math.abs(tz-p.z)>.3&&Math.abs(tz)<B.z-.2)return {x:0,z:Math.sign(tz-p.z)};}
   // Roll or leap over a ground-level snowball heading our way.
   const ball=w.cannonballs.find(c=>c.kind==='snowball'&&Math.abs(c.z-p.z)<1.1&&Math.abs(c.x-p.x)<3.2&&(p.x-c.x)*c.vx>0);
   if(ball&&p.grounded&&p.y<.3)jump(p);
@@ -509,24 +516,40 @@ function ai(w,p,q){
     return away>.05?{x:(p.x-cx)/away,z:(p.z-cz)/away}:{x:-p.fx,z:-p.fz};
   }
   // Raise the guard against some incoming shots (not all: a CPU should still be worth shooting).
-  const incoming=w.shots.find(sh=>sh.owner!==p.id&&(sh.id+p.id)%5<2&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&distance(sh,p)>1.2&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
+  const incoming=w.shots.find(sh=>sh.owner!==p.id&&(sh.id+p.id)%5<(hv.projectile?2:3)&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&distance(sh,p)>1.2&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
   if(incoming&&p.grounded&&p.attackTime<=0)return {x:0,z:0,guard:true};
   // Decisions use visible fighters/items only, and share the player's action rules.
   if(p.grabbedTarget!==null){if(p.grabHoldTime<1.6)attack(w,p);return {x:p.fx*.5,z:p.fz*.5};}
+  if(p.carrying){
+    faceTarget(p,q);
+    if(d<9.2&&Math.abs(p.y-q.y)<2&&due(w,p,24)){if(d<4.8)heavy(w,p);else attack(w,p);return {x:0,z:0};}
+    return d>8.2?{x:p.fx,z:p.fz}:{x:0,z:0};
+  }
   if(p.item==='sword'||p.item==='beer'||(p.item==='meat'&&p.hp<80))bomb(w,p);
-  if(d>3||p.hp<45||breather){
-    const loot=w.pickups.filter(h=>h.life>0&&distance(p,h)<7&&
+  const opening=w.tick<320&&d>(foeKiter&&!isRanged?10.5:5);
+  if(d>2.6||p.hp<55||breather||opening){
+    const loot=w.pickups.filter(h=>h.life>0&&distance(p,h)<12.5&&
       (h.type==='meat'?p.hp<80:h.type==='beer'||h.type==='sword'||!p.item))
       .sort((a,b)=>(distance(p,a)-(a.type==='meat'&&p.hp<45?3:0))-(distance(p,b)-(b.type==='meat'&&p.hp<45?3:0)))[0];
     if(loot&&Math.abs(p.y-(loot.y||0))<1.2){faceTarget(p,loot);return {x:p.fx,z:p.fz};}
     // Loot or a chest sitting on a deck: climb for it when nobody is on top of us.
-    const highLoot=!isRanged&&!p.item&&d>6&&(loot&&(loot.y||0)>1?loot:w.crates.find(c=>c.kind!=='keg'&&c.kind!=='anchor'&&c.hp>0&&!c.falling&&c.heldBy===null&&c.floor&&c.y>p.y+1&&distance(p,c)<9));
+    const highLoot=!isRanged&&!foeKiter&&!p.item&&d>6&&(loot&&(loot.y||0)>1?loot:w.crates.find(c=>c.kind!=='keg'&&c.kind!=='anchor'&&c.hp>0&&!c.falling&&c.heldBy===null&&c.floor&&c.y>p.y+1&&distance(p,c)<10));
     if(highLoot){const D=deckUnder(stageDef,highLoot.x,highLoot.z,(highLoot.y||0)+.6);if(D){const mv=climbTo(w,p,D);if(mv)return mv;}}
-    const crate=!p.item&&(d>4||breather)&&w.crates.filter(c=>c.kind!=='keg'&&c.kind!=='anchor'&&c.hp>0&&!c.falling&&c.heldBy===null&&Math.abs(p.y-c.y)<1.4&&distance(p,c)<5)
+    const crateRange=opening?(foeKiter&&!isRanged?6.5:13.5):breather?11.5:foeKiter&&!isRanged?5.2:9.5;
+    const crate=!p.item&&(d>3.8||breather||opening)&&w.crates.filter(c=>c.kind!=='keg'&&c.kind!=='anchor'&&c.hp>0&&!c.falling&&c.heldBy===null&&Math.abs(p.y-c.y)<1.4&&distance(p,c)<crateRange&&(distance(p,c)<6.5||distance(p,c)<distance(q,c)+1.5))
       .sort((a,b)=>distance(p,a)-distance(p,b))[0];
-    if(crate){faceTarget(p,crate);if(distance(p,crate)<2&&due(w,p,36))attack(w,p);return distance(p,crate)>1.2?{x:p.fx,z:p.fz}:{x:0,z:0};}
+    if(crate){
+      faceTarget(p,crate);const cd=distance(p,crate);
+      if(cd<1.65){if(d>4.8&&d<9.8&&(p.id+crate.id+(w.roundNo||1))%3===0)grab(w,p);else if(due(w,p,28))attack(w,p);}
+      return cd>1.2?{x:p.fx,z:p.fz}:{x:0,z:0};
+    }
   }
-  if(breather){const back=d<5.5?-1:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.6*side,z:p.fz*back+p.fx*.6*side};}   // circle out of reach
+  // Throw a collected bomb/bottle/snowball cleanly from midrange instead of hoarding it in melee forever.
+  if(p.item&&p.item!=='meat'){
+    if(d>3.4&&d<9.2&&Math.abs(p.y-q.y)<2.2&&due(w,p,85)){faceTarget(p,q);bomb(w,p);}
+    else if(!isRanged&&!foeKiter&&p.y<.5&&d<3.4&&d>1.4&&((w.tick+p.id*53)%180)<75){const side=p.id%2?1:-1;return {x:-p.fx*.85-p.fz*.4*side,z:-p.fz*.85+p.fx*.4*side};}
+  }
+  if(breather){p.running=false;const minD=hv.projectile?5.8:4.3,maxD=hv.projectile?7.6:5.6,back=d<minD?-1:d>maxD?.35:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.65*side,z:p.fz*back+p.fx*.65*side};}   // reset to midrange & circle
   if(d<3.5&&p.grounded&&w.tick>300&&due(w,p,480)&&p.energy>=1)skill(w,p,Math.min(3,Math.floor(p.energy)));
   // Follow a rival who is standing on a deck: ladder or jump at its edge. (Jumping only for a grounded target keeps two CPUs from mirroring each other's hops.)
   if(!isRanged&&q.y>p.y+.6&&q.grounded&&d>1.4){const D=deckUnder(stageDef,q.x,q.z,q.y);if(D){const mv=climbTo(w,p,D);if(mv)return mv;}}
@@ -546,20 +569,21 @@ function ai(w,p,q){
   }
   // The band between J's reach and the U's reach is the character's own range: step in with U, or poke from outside the foe's J reach.
   else if(!isRanged&&level&&p.grounded&&d>jReach+.2&&d<(hv.projectile?.ground?7:hv.projectile?3.1:(hv.reach||2.6)-.15)&&due(w,p,48)&&rnd(w)<.7)heavy(w,p,{});
-  if(d>4&&d<8&&due(w,p,420))bomb(w,p);
-  // Melee CPUs close a gap with their movement attack instead of walking into a stream of shots.
+  // Melee CPUs close a gap occasionally with their movement attack instead of spamming lunges on cooldown (unless chasing a ranged kiter).
   const ranged=isRanged;
-  if(!ranged&&d>3.4&&d<7&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>120&&due(w,p,70)){
+  if(!ranged&&d>(foeKiter?2.5:3.8)&&d<(foeKiter?6.4:6.8)&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,foeKiter?68:130)){
     attack(w,p,{x:p.fx,z:p.fz});
   }
   if(ranged){
     // Kite: hold 4.5-8 units away and keep firing the heavy shot; back off when pressed, close in only to get a shot.
     const rng=(hv.projectile?.speed||15)*(hv.projectile?.life||.6)+1;   // how far the shot really flies: only fire inside it, and keep to the far side of the band
-    if(d>1.2&&d<rng&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,hv.projectile?.speed>=18?130:150))heavy(w,p,{});
+    if(d>1.2&&d<rng&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,hv.projectile?.speed>=18?190:150))heavy(w,p,{});
     const move=d>rng-1.5?1:d<Math.min(4.2,rng-3)?-1:0;return {x:p.fx*move+(move===0?-p.fz*.5:0),z:p.fz*move+(move===0?p.fx*.5:0)};
   }
-  if(!danger&&d>(isKiter(q)?3.6:7)&&p.grounded&&!p.running)sprint(p);
-  const move=d>1.8?1:d<1.3?-.5:0;return {x:p.fx*move,z:p.fz*move};
+  // Brief lateral footsies at midrange against fellow melee fighters so CPUs weave rather than walking in a straight line 100% of the time.
+  if(!foeKiter&&d>2.7&&d<5.2&&q.y<.4&&p.y<.4&&((w.tick+p.id*89)%260)>200){p.running=false;const side=p.id%2?1:-1;return {x:-p.fz*.75*side,z:p.fx*.75*side};}
+  if(!danger&&d>(foeKiter?4.6:12)&&p.grounded&&!p.running)sprint(p);
+  const move=d>1.85?1:d<1.35?-.5:0;return {x:p.fx*move,z:p.fz*move};
 }
 export function stepFighter(p,input,dt,stage=STAGES.classic){
   const open=Boolean(stage.edge);   // the stage has open edges (a fall is possible)
@@ -663,7 +687,8 @@ function settle(w,dt){
 }
 function nextRound(w){
   w.roundNo++;w.time=w.roundTime;w.roundWinner=null;w.hitStop=0;
-  w.fighters=w.fighters.map(p=>{const n=createFighter(p.id,p.id===0?-3.4:3.4,2,p.char);n.team=p.team;n.energy=Math.max(1,p.energy);n.aimAssist=p.aimAssist;return n;});
+  const sp=spawnsFor(w.stage,w.brawl);
+  w.fighters=w.fighters.map((p,i)=>{const [sx,sz]=sp[i]||[p.id===0?-8.6:8.6,2.4];const n=createFighter(p.id,sx,sz,p.char);n.team=p.team;n.energy=Math.max(1,p.energy);n.aimAssist=p.aimAssist;return n;});
   w.zones=initialZones(w.stage);w.chg={};w.monsters=[];w.stageStep=0;w.nextMonsterTick=w.tick+3600;w.nextSupplyTick=w.tick+3600;
   w.bombs=[];w.shots=[];w.clouds=[];w.props=[];w.cannonballs=[];w.ventCycle={};w.ventWarned={};w.pickups=[];w.pieces=makePieces(stageOf(w.stage));
   for(const c of w.crates)if(c.heldBy!==null){c.heldBy=null;c.falling=true;c.dropSpeed=0;}
@@ -736,7 +761,7 @@ function updateMonsters(w,dt){
   if(w.tick>=w.nextMonsterTick&&!w.monsters.length){
     const pool=w.fighters.filter(p=>p.hp>0&&p.y<1),target=pool[Math.floor(Math.random()*pool.length)];
     if(target){
-      let x=clamp(target.x+(Math.random()-.5)*1.4,-12.8,12.8),z=clamp(target.z+(Math.random()-.5)*1.4,-7.2,7.4);
+      let x=clamp(target.x+(Math.random()-.5)*1.4,-EDGE.x+2,EDGE.x-2),z=clamp(target.z+(Math.random()-.5)*1.4,-EDGE.zFront+1.5,EDGE.zFront-1.5);
       if(kind==='sandworm'){const pits=w.zones.filter(zn=>zn.kind==='quicksand');if(pits.length){const pit=pits.reduce((a,b)=>Math.hypot(a.x-target.x,a.z-target.z)<Math.hypot(b.x-target.x,b.z-target.z)?a:b);x=pit.x;z=pit.z;}}
       w.monsters.push({id:w.nextMonster++,kind,x,z,r:spec.r,phase:'warn',t:spec.warn,struck:false});
       emit(w,'monsterWarn',{kind,x,y:.14,z,r:spec.r,delay:spec.warn});
@@ -757,9 +782,9 @@ function updateMonsters(w,dt){
 // ---- The crowd throws supplies: now and then a spectator tosses a chest (or a barrel) into the arena. One at a time. ----
 function updateSupply(w){
   if(w.training||w.ended||w.tick<w.nextSupplyTick)return;
-  if(w.crates.some(c=>c.supply&&c.hp>0)||w.crates.filter(c=>c.hp>0&&!c.home).length>=5){w.nextSupplyTick=w.tick+900;return;}   // not while the floor is already busy
-  const stage=stageOf(w.stage),spots=[];
-  for(let x=-11;x<=11;x+=2.2)for(let z=-5;z<=6;z+=2.2)if(!stage.platforms.some(d=>supported(x,z,d,.9))&&!zoneAt(dynStage(w),x,z)&&!w.crates.some(c=>c.hp>0&&distance(c,{x,z})<1.4))spots.push([x,z]);
+  if(w.crates.some(c=>c.supply&&c.hp>0)||w.crates.filter(c=>c.hp>0&&!c.home).length>=6){w.nextSupplyTick=w.tick+900;return;}   // not while the floor is already busy
+  const stage=stageOf(w.stage),spots=[],B=stageBounds(w);
+  for(let x=-14;x<=14;x+=2.8)for(let z=-6.5;z<=7.5;z+=2.5)if(Math.abs(x)<B.x-2&&Math.abs(z)<B.z-1.5&&!stage.platforms.some(d=>supported(x,z,d,.9))&&!zoneAt(dynStage(w),x,z)&&!w.crates.some(c=>c.hp>0&&distance(c,{x,z})<1.4))spots.push([x,z]);
   if(spots.length){
     const [x,z]=spots[Math.floor(Math.random()*spots.length)],kind=Math.random()<.55?'chest':'barrel',id=100+w.nextSupply++;
     w.crates.push({id,kind,x,z,y:9.2,hp:1,falling:true,dropSpeed:0,heldBy:null,respawnTick:0,supply:true,floor:.48});
@@ -770,13 +795,13 @@ function updateSupply(w){
 function updateStageHazards(w,dt){
   for(let i=w.zones.length-1;i>=0;i--){const z=w.zones[i];if(z.life!==undefined){z.life-=dt;if(z.life<=0){w.zones.splice(i,1);emit(w,'zoneGone',{id:z.id});}}}
   updateStageChanges(w);updateMonsters(w,dt);updateSupply(w);
-  const stage=stageOf(w.stage),kind=stage.cannonKind;
+  const stage=stageOf(w.stage),kind=stage.cannonKind,B=stageBounds(w);
   if(!w.training&&w.tick>=w.nextCannonTick){
     const pool=w.fighters.filter(p=>p.hp>0),target=(pool.length?pool:w.fighters)[Math.floor(Math.random()*(pool.length||w.fighters.length))],side=Math.random()<.5?-1:1;
-    if(kind==='rockfall'){const x=clamp(target.x+(Math.random()-.5)*1.5,-14,14),z=clamp(target.z+(Math.random()-.5)*1.5,-8,8);w.cannonballs.push({id:w.nextCannon++,owner:-1,kind:'rock',x,y:12,z,vx:0,vy:0,vz:0,life:4,delay:1.3});w.nextCannonTick=w.tick+620;emit(w,'rockWarn',{x,y:.14,z,delay:1.3});}
+    if(kind==='rockfall'){const x=clamp(target.x+(Math.random()-.5)*1.5,-B.x+.5,B.x-.5),z=clamp(target.z+(Math.random()-.5)*1.5,-B.z+.5,B.z-.5);w.cannonballs.push({id:w.nextCannon++,owner:-1,kind:'rock',x,y:12,z,vx:0,vy:0,vz:0,life:4,delay:1.3});w.nextCannonTick=w.tick+620;emit(w,'rockWarn',{x,y:.14,z,delay:1.3});}
     // Off-screen launchers wind up first: a lane warning, a visible thrower and an edge alert give the players time to sidestep, jump or guard.
-    else if(kind==='snowball'){const z=clamp(target.z,-7.6,7.6),id=w.nextCannon++;w.cannonballs.push({id,owner:-1,kind:'snowball',x:side*15,y:.75,z,vx:-side*9,vy:0,vz:0,life:3.6,delay:SNOWBALL_WARN,fire:{x:side*14,y:.75,z,side,kind:'snowball'}});w.nextCannonTick=w.tick+760;emit(w,'hazardWarn',{id,kind:'snowball',side,z,delay:SNOWBALL_WARN});}
-    else{const z=clamp(target.z,-7.6,7.6),id=w.nextCannon++;w.cannonballs.push({id,owner:-1,kind:'cannon',x:side*15,y:1.2,z,vx:-side*11,vy:1.8,vz:0,life:3,delay:CANNON_WARN,fire:{x:side*14,y:1.2,z,side,kind:'cannon'}});w.nextCannonTick=w.tick+840;emit(w,'hazardWarn',{id,kind:'cannon',side,z,delay:CANNON_WARN});}
+    else if(kind==='snowball'){const z=clamp(target.z,-B.z+1,B.z-1),id=w.nextCannon++;w.cannonballs.push({id,owner:-1,kind:'snowball',x:side*(B.x+.5),y:.75,z,vx:-side*9.5,vy:0,vz:0,life:4.4,delay:SNOWBALL_WARN,fire:{x:side*(B.x-.5),y:.75,z,side,kind:'snowball'}});w.nextCannonTick=w.tick+760;emit(w,'hazardWarn',{id,kind:'snowball',side,z,delay:SNOWBALL_WARN});}
+    else{const z=clamp(target.z,-B.z+1,B.z-1),id=w.nextCannon++;w.cannonballs.push({id,owner:-1,kind:'cannon',x:side*(B.x+.5),y:1.2,z,vx:-side*11.5,vy:1.8,vz:0,life:3.6,delay:CANNON_WARN,fire:{x:side*(B.x-.5),y:1.2,z,side,kind:'cannon'}});w.nextCannonTick=w.tick+840;emit(w,'hazardWarn',{id,kind:'cannon',side,z,delay:CANNON_WARN});}
   }
   for(let i=w.cannonballs.length-1;i>=0;i--){
     const c=w.cannonballs[i];
@@ -808,8 +833,8 @@ function updateStageHazards(w,dt){
       }
       continue;
     }
-    if(c.kind==='snowball'){c.x+=c.vx*dt;const rolled=w.pieces.find(pc=>pc.state==='standing'&&distance(pc,c)<pc.r+.7);if(rolled){hurtPiece(w,rolled,20,{owner:-1,x:c.x,z:c.z});emit(w,'snowBurst',{x:c.x,y:c.y,z:c.z});w.cannonballs.splice(i,1);continue;}const target=w.fighters.find(p=>p.hp>0&&distance(p,c)<.95&&p.y<1.2);if(target){const blocked=target.blocking;if(hit(w,c,target,12,8,{kind:'snowball'})&&!blocked){target.slowTime=2.5;emit(w,'slow',{id:target.id,x:target.x,y:target.y+1,z:target.z});}emit(w,'snowBurst',{x:c.x,y:c.y,z:c.z});w.cannonballs.splice(i,1);}else if(c.life<=0||Math.abs(c.x)>17)w.cannonballs.splice(i,1);continue;}
-    c.vy-=5*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;const balled=w.pieces.find(pc=>pc.state==='standing'&&distance(pc,c)<pc.r+.5&&c.y<pc.h);if(balled){hurtPiece(w,balled,30,{owner:-1,x:c.x,z:c.z});emit(w,'explosion',{x:c.x,y:c.y,z:c.z,kind:'cannon'});w.cannonballs.splice(i,1);continue;}const target=w.fighters.find(p=>p.hp>0&&distance(p,c)<.75&&Math.abs(p.y+1-c.y)<1.2);if(target){hit(w,c,target,14,9,{kind:'cannon'});emit(w,'explosion',{x:c.x,y:c.y,z:c.z,kind:'cannon'});w.cannonballs.splice(i,1);}else if(c.life<=0||Math.abs(c.x)>17||c.y<0){w.cannonballs.splice(i,1);}
+    if(c.kind==='snowball'){c.x+=c.vx*dt;const rolled=w.pieces.find(pc=>pc.state==='standing'&&distance(pc,c)<pc.r+.7);if(rolled){hurtPiece(w,rolled,20,{owner:-1,x:c.x,z:c.z});emit(w,'snowBurst',{x:c.x,y:c.y,z:c.z});w.cannonballs.splice(i,1);continue;}const target=w.fighters.find(p=>p.hp>0&&distance(p,c)<.95&&p.y<1.2);if(target){const blocked=target.blocking;if(hit(w,c,target,12,8,{kind:'snowball'})&&!blocked){target.slowTime=2.5;emit(w,'slow',{id:target.id,x:target.x,y:target.y+1,z:target.z});}emit(w,'snowBurst',{x:c.x,y:c.y,z:c.z});w.cannonballs.splice(i,1);}else if(c.life<=0||Math.abs(c.x)>B.x+2.6)w.cannonballs.splice(i,1);continue;}
+    c.vy-=5*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;const balled=w.pieces.find(pc=>pc.state==='standing'&&distance(pc,c)<pc.r+.5&&c.y<pc.h);if(balled){hurtPiece(w,balled,30,{owner:-1,x:c.x,z:c.z});emit(w,'explosion',{x:c.x,y:c.y,z:c.z,kind:'cannon'});w.cannonballs.splice(i,1);continue;}const target=w.fighters.find(p=>p.hp>0&&distance(p,c)<.75&&Math.abs(p.y+1-c.y)<1.2);if(target){hit(w,c,target,14,9,{kind:'cannon'});emit(w,'explosion',{x:c.x,y:c.y,z:c.z,kind:'cannon'});w.cannonballs.splice(i,1);}else if(c.life<=0||Math.abs(c.x)>B.x+2.6||c.y<0){w.cannonballs.splice(i,1);}
   }
   if(!w.training&&stage.vents){
     for(const [i,v] of stage.vents.entries()){
@@ -831,7 +856,7 @@ function updateStageHazards(w,dt){
   if(w.waveTime>0){
     w.waveTime=Math.max(0,w.waveTime-dt);
     const push=wave==='sandstorm'?8:wave==='avalanche'?13:11;
-    for(const p of w.fighters)if(p.hp>0&&p.grabbedBy===null&&(wave==='sandstorm'||p.y<.7)){p.vx+=w.waveDir*push*dt;p.x=clamp(p.x+(wave==='sandstorm'?w.waveDir*1.2*dt:0),-14.5,14.5);}
+    for(const p of w.fighters)if(p.hp>0&&p.grabbedBy===null&&(wave==='sandstorm'||p.y<.7)){p.vx+=w.waveDir*push*dt;p.x=clamp(p.x+(wave==='sandstorm'?w.waveDir*1.2*dt:0),-B.x,B.x);}
   }
 }
 // A fighter who fell (off the edge, into a water hole, swallowed by quicksand) loses health and, if still alive, comes back at his spawn point.
@@ -841,7 +866,7 @@ function ringOut(w,p){
   if(p.hp<=0){   // an already-down fighter washed over the edge is just put back on the floor, quietly
     const sx=zoneAt(dynStage(w),p.spawnX,p.spawnZ)?.kind==='water'?0:p.spawnX;Object.assign(p,{x:sx,y:0,z:p.spawnZ,vx:0,vy:0,vz:0,grounded:true,support:'ground',knocked:1});return;
   }
-  emit(w,'ringOut',{id:p.id,kind,x:clamp(p.x,-15.5,15.5),y:kind==='edge'?-1.4:.1,z:clamp(p.z,-9,10)});
+  emit(w,'ringOut',{id:p.id,kind,x:clamp(p.x,-EDGE.x-1,EDGE.x+1),y:kind==='edge'?-1.4:.1,z:clamp(p.z,-EDGE.zFront-.5,EDGE.zFront+1.5)});
   p.hp=Math.max(0,p.hp-EDGE.damage);
   dropHeld(w,p);cancelRecovery(p);cancelSkill(w,p);
   let sx=p.spawnX,sz=p.spawnZ;
@@ -959,8 +984,8 @@ export function step(w,input={},dt=STEP){
     const contact=w.fighters.some(p=>p.hp>0&&distance(p,s)<.65&&Math.abs(p.y+1-s.y)<1);
     if(ground||contact||s.life<=0){
       if(s.kind==='trap'){   // a bottle of living sand: it opens a quicksand pit where it lands (on the ground only), for 7 seconds, at most three at a time
-        if(s.y<.7){const traps=w.zones.filter(z=>z.trap);if(traps.length>=3){const i=w.zones.indexOf(traps[0]);w.zones.splice(i,1);emit(w,'zoneGone',{id:traps[0].id});}
-          const z={kind:'quicksand',x:clamp(s.x,-13.5,13.5),z:clamp(s.z,-7.8,7.8),r:1.8,r0:1.8,id:'trap'+w.nextCloud++,dyn:true,trap:true,life:7,owner:s.owner};w.zones.unshift(z);emit(w,'trapZone',{id:z.id,x:z.x,y:.1,z:z.z,r:z.r});}
+        if(s.y<.7){const B=stageBounds(w),traps=w.zones.filter(z=>z.trap);if(traps.length>=3){const i=w.zones.indexOf(traps[0]);w.zones.splice(i,1);emit(w,'zoneGone',{id:traps[0].id});}
+          const z={kind:'quicksand',x:clamp(s.x,-B.x+1,B.x-1),z:clamp(s.z,-B.z+.7,B.z-.7),r:1.8,r0:1.8,id:'trap'+w.nextCloud++,dyn:true,trap:true,life:7,owner:s.owner};w.zones.unshift(z);emit(w,'trapZone',{id:z.id,x:z.x,y:.1,z:z.z,r:z.r});}
         else emit(w,'cloud',{x:s.x,y:Math.max(.2,s.y),z:s.z,kind:'slow'});
       }else if(s.kind==='poison'||s.kind==='virus'||s.kind==='slow'){
         const radius=s.kind==='virus'?2.8:s.kind==='slow'?2.4:2.2;const life=s.kind==='virus'?7:s.kind==='slow'?4:5;w.clouds.push({id:w.nextCloud++,owner:s.owner,kind:s.kind,x:s.x,y:Math.max(.2,s.y),z:s.z,life,radius,tick:0});emit(w,'cloud',{x:s.x,y:Math.max(.2,s.y),z:s.z,kind:s.kind});
@@ -990,7 +1015,7 @@ export function step(w,input={},dt=STEP){
     const crate=w.crates.find(c=>c.kind!=='anchor'&&c.hp>0&&!c.falling&&c.heldBy===null&&distance(c,s)<.75&&s.y<c.y+1.4);
     if(crate&&s.pierce&&!(s.crates||(s.crates=[])).includes(crate.id)){s.crates.push(crate.id);breakCrate(w,crate,1);emit(w,'shotHit',{x:s.x,y:s.y,z:s.z});}
     else if(crate&&!s.pierce){breakCrate(w,crate,1);emit(w,'shotHit',{x:s.x,y:s.y,z:s.z});w.shots.splice(i,1);continue;}
-    if(s.life<=0||(!s.boomerang&&(Math.abs(s.x)>15||Math.abs(s.z)>9)))w.shots.splice(i,1);
+    const B=stageBounds(w);if(s.life<=0||(!s.boomerang&&(Math.abs(s.x)>B.x+.8||Math.abs(s.z)>B.z+.8)))w.shots.splice(i,1);
   }
   for(let i=w.props.length-1;i>=0;i--){const o=w.props[i];if(o.heldBy!==null){const p=w.fighters.find(p=>p.id===o.heldBy);if(p){o.x=p.x+p.fx*.3;o.z=p.z+p.fz*.3;o.y=p.y+2.15;}continue;}const oldY=o.y;o.life-=dt;o.age=(o.age||0)+dt;o.vy-=GRAVITY*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;o.z+=o.vz*dt;const target=w.fighters.find(p=>p.hp>0&&p.id!==o.owner&&distance(p,o)<.8&&Math.abs(p.y+1-o.y)<1.2);const ground=o.y<.35||stageOf(w.stage).platforms.some(p=>supported(o.x,o.z,p)&&o.vy<0&&oldY>=p.top+.35&&o.y<=p.top+.35);const hitPiece=w.pieces.find(pc=>pc.state==='standing'&&distance(pc,o)<pc.r+.45&&o.y<pc.h+.5&&o.vx*o.vx+o.vz*o.vz>4);if(target){hit(w,o,target,o.kind==='anchor'?26:o.kind==='chest'?20:o.kind==='barrel'?17:14,o.kind==='anchor'?14:o.kind==='chest'?11:8,{kind:'prop'});emit(w,'propBreak',{x:o.x,y:o.y,z:o.z,kind:o.kind});dropLoot(w,o.kind,o.x,o.z,o.y);w.props.splice(i,1);}else if(hitPiece){hurtPiece(w,hitPiece,18,{owner:o.owner,x:o.x-o.vx*.05,z:o.z-o.vz*.05});emit(w,'propBreak',{x:o.x,y:o.y,z:o.z,kind:o.kind});dropLoot(w,o.kind,o.x,o.z,o.y);w.props.splice(i,1);}else if(ground||o.life<=0){if(o.kind==='anchor'){emit(w,'anchorSlam',{x:o.x,y:.2,z:o.z});for(const p of w.fighters)if(p.hp>0&&p.id!==o.owner&&p.y<1&&distance(p,o)<2.1){const d=Math.max(.01,distance(p,o));hit(w,{owner:o.owner,x:o.x,z:o.z,fx:(p.x-o.x)/d,fz:(p.z-o.z)/d},p,10,9,{kind:'prop'});}}emit(w,'propBreak',{x:o.x,y:Math.max(.3,o.y),z:o.z,kind:o.kind});dropLoot(w,o.kind,o.x,o.z,o.y);w.props.splice(i,1);}}
   for(const p of w.fighters)if(p.sprung){p.sprung=false;emit(w,'spring',{id:p.id,x:p.x,y:p.y,z:p.z});}
@@ -1016,7 +1041,7 @@ export function step(w,input={},dt=STEP){
     if(h.life<=0){w.pickups.splice(i,1);continue;}
     // Resolve after damage: food must not resurrect a defeated fighter or steal a stock.
     // Nearest eligible player wins; exact distance ties use stable player ID.
-    const p=w.fighters.filter(p=>p.hp>0&&p.respawnTimer<=0&&Math.abs(p.y-(h.y||0))<1.2&&distance(p,h)<1.8&&
+    const p=w.fighters.filter(p=>p.hp>0&&p.respawnTimer<=0&&Math.abs(p.y-(h.y||0))<1.2&&distance(p,h)<2.3&&
       (h.type==='meat'?p.hp<100:h.type==='beer'||h.type==='sword'||!p.item))
       .sort((a,b)=>distance(a,h)-distance(b,h)||a.id-b.id)[0];
     if(!p)continue;
