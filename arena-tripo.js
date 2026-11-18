@@ -61,9 +61,48 @@ export function tripoExpression(s){
   else if(s.guarding){e.brows='angry';e.mouth='grit';}
   else if(s.straining){e.brows='angry';e.mouth='grit';e.mark='sweat';}
   else if(s.won){e.eyes='closed';e.mouth='grin';e.mark='star';}
+  else if(s.intro){e.mouth='grin';}
   else if(s.lowHp){e.brows='sad';e.mouth='frown';e.tear=true;e.mark='sweat';}
   if(!e.eyes&&s.blink)e.eyes='closed';
   return e;
+}
+
+// Pure: pre-fight intro flourish (`u` in 0..1 across the arena intro window) and post-K.O. victory celebration (`t` in seconds).
+// Returns {clip, frame} on a 24-fps timeline using only clips already baked on the character.
+export function ceremonyPose(charId,kind,t,{tripo=true,hasUlt=true}={}){
+  const clamp01=x=>Math.max(0,Math.min(1,x));
+  if(kind==='intro'){
+    const u=clamp01(t);
+    if(charId==='guardian'){
+      const f=u<.42?u/.42*10:u<.72?10:u<.95?(1-(u-.72)/.23)*10:0;
+      return u<.95?{clip:'guard',frame:f}:{clip:'idle',frame:0};
+    }
+    if(charId==='brawler'){
+      if(u<.42)return {clip:'attack_a',frame:u/.42*15};
+      if(u<.84)return {clip:'attack_b',frame:4+(u-.42)/.42*18};
+      return {clip:'idle',frame:0};
+    }
+    if(charId==='gunner')return u<.82?{clip:'shoot',frame:u/.82*22}:{clip:'idle',frame:0};
+    if(charId==='cook')return u<.82?{clip:'attack_a',frame:u/.82*22}:{clip:'idle',frame:0};
+    if(charId==='stormcaller'&&tripo){
+      const f=u<.42?u/.42*8:u<.72?8:u<.95?(1-(u-.72)/.23)*8:0;
+      return u<.95?{clip:'skill',frame:f}:{clip:'idle',frame:0};
+    }
+    return u<.8?{clip:'attack_a',frame:u/.8*22}:{clip:'idle',frame:0};
+  }
+  // Victory celebration (`t` >= 0 seconds)
+  const s=Math.max(0,t);
+  if(charId==='guardian'&&hasUlt)return {clip:'ult',frame:s<.5?48+s/.5*12:60+1.4*Math.sin((s-.5)*3.2)};
+  if(charId==='guardian')return {clip:'guard',frame:Math.min(1,s/.35)*10};
+  if(charId==='brawler')return {clip:'carry',frame:s<.35?s/.35*10:9.6+2*Math.sin((s-.35)*6.5)};
+  if(charId==='gunner'&&hasUlt)return {clip:'ult',frame:s<.4?s/.4*10:9.8+1.2*Math.sin((s-.4)*3.5)};
+  if(charId==='gunner')return {clip:'shoot',frame:s<.35?s/.35*9:9};
+  if(charId==='cook')return s<.55?{clip:'attack_b',frame:s/.55*22}:{clip:'idle',frame:((s-.55)*24)%96};
+  if(charId==='stormcaller'&&hasUlt)return {clip:'ult',frame:s<.45?s/.45*24:24+11*Math.sin((s-.45)*2.8)};
+  if(charId==='stormcaller')return {clip:'skill',frame:Math.min(1,s/.35)*8};
+  // Red Sail (`swordsman`): brisk victory slash into blade-high triumph pose
+  if(s<.42)return {clip:'attack_b',frame:4+s/.42*18};
+  return tripo?{clip:'skill',frame:Math.min(1,(s-.42)/.28)*8+.5*Math.sin(s*3.6)}:{clip:'carry',frame:Math.min(1,(s-.42)/.3)*10};
 }
 
 // Phones and tablets (or ?lite=1) load the lite builds: the same models with halved textures. ?lite=0 forces the full ones.

@@ -1,6 +1,6 @@
 # 接手说明（给其他 AI / 开发者）
 
-最后更新：2026-11-17 · 分支 `touch-controls` · 最新提交 `8cc3c30` · 测试 321 项全过
+最后更新：2026-11-17 · 分支 `touch-controls` · 测试 323 项全过
 
 这份文件只写**现在的状态**和**接手要知道的事**。历史开发日志在 `PROGRESS.md`（875 行，按时间追加，越往下越新），模块表和操作说明在 `README.md`，Blender 重建流程在 `tools/blender/README.md`。三者有冲突时，以本文件和 `git log` 为准。
 
@@ -23,7 +23,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ```
 
 - `serve.js` 只公开白名单文件：**新增 `.js` 模块必须加进白名单**，否则 404。它还把 `/models/tripo-pirate.glb` 映射到 `models/tripo-pirate-animated.glb`。
-- 改了 `arena.js` / `arena.css` 后，把 `three-preview.html` 里的 `arena.js?v=N` 加一（当前 **v110**）。
+- 改了 `arena.js` / `arena.css` 后，把 `three-preview.html` 里的 `arena.js?v=N` 加一（当前 **v112**，`arena.css?v=38`）。
 - URL 加 `?debug` 会暴露 `window.__brawl`（`world`、`models`、`camera`、`renderer`、`selection`、`startMatch()`、`run(秒,fps,是否渲染)`）。
 - 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。在 Claude Code 沙箱里运行它需要关闭沙箱。
 - 只能看静态截图，**看不到连续动作**。凡是"动起来好不好看"的问题，都要请用户在浏览器里确认。
@@ -45,7 +45,11 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 
 ## 4. 最近完成的工作（按时间倒序）
 
-1. **减少拥挤**（`8cc3c30`，还没推送）
+1. **通缉令风格选人 / VS / 结算界面 + 登场与胜利动作及漫画台词气泡**（本地已提交，未推送）
+   - `arena-roster.js`：为 6 名角色增加原创称号 `epithet`、悬赏金 `bounty`（以原创金币单位 `G` 计价，不使用任何版权专有名词）、双条登场台词 `introLines` 与胜利台词 `winLines`，导出纯函数 `formatBounty` 与确定性选词 `fighterLine`（镜像局 1P/2P 台词自动错开，联机两端一致）。
+   - `three-preview.html` + `arena.css` + `arena.js`：选人面板改为 6 列竖版羊皮纸通缉令卡片（图钉、称号、`1P`–`4P` 角标、悬赏金）与海图场地卡，1280×720 下无需滚动即可完整显示；VS 演出改为按双方角色代表色斜切的双悬赏令对撞；赛后结算改为通缉令结案单，带动态盖章（`悬赏达成！` / `头号通缉！`）与胜者赏金上涨标签（`+15M UP!`）。
+   - 登场与胜利演出（纯渲染层，不改 `arena-core.js` 模拟）：`arena-tripo.js` 新增 `ceremonyPose()`，开场 `intro` 各角色播放专属热身亮相动作并错峰弹出 3D 投射的漫画台词气泡（`#bubbles`）；回合 K.O. 后镜头先定格受击者再推近胜者，胜者摆专属庆祝姿势、转头看向镜头并弹出金色胜利台词气泡；一局定胜负模式（乱斗/三命）新增 1.65s 赛场庆祝留白再弹出结算单。`slowMotion` 与 `focusOn` 改为按帧 `dt` 推进。
+2. **减少拥挤**（`8cc3c30`）
    - CPU 把对手打倒后退开 1.2–2.2 秒，去开箱、捡道具或绕开（`ai()` 里的 `breatherUntil`、`sawKnock`）。
    - 每个场地地面箱子从 2 个加到 4 个；箱子重生 9.5–13 秒；空投补给首次 30 秒，之后每 30–45 秒。
    - 镜头最小距离 16.5 → 19.5。
@@ -86,7 +90,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ## 7. 可以做的下一步（用户还没选）
 
 - 手感：按方向的受击反应、连段取消和连击数、完美防御 / 闪避反击
-- 角色个性：登场和胜利动作加台词气泡、低血量觉醒模式
-- 内容：通缉令风格的选人和结算画面、剧情 / 挑战模式、2v2 合体技
-- 画面：缩小或后移观众、把锚和火药桶移到场地边上
+- 角色个性：低血量觉醒模式、红帆外套补齐衣摆摆动权重
+- 内容：剧情 / 悬赏闯关模式、2v2 合体技、接入 `models/tripo-treasure-chest/` 3D 宝箱
+- 画面：缩小或后移观众、把锚和火药桶移到场地边上、提亮云雀权杖材质
 - 真机测试手机和联机（如果要给朋友玩，这一项应该先做）

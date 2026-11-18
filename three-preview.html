@@ -2,13 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=36">
+<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=38">
 </head>
 <body>
 <main id="arena" aria-label="海贼大乱斗 3D 竞技场"></main>
 <div id="flash" aria-hidden="true"></div>
 <div id="speedlines" aria-hidden="true"></div>
 <div id="alerts" aria-hidden="true"></div>
+<div id="bubbles" aria-hidden="true"></div>
 <div id="letterbox" aria-hidden="true"><i></i><i></i></div>
 <div id="cinedim" aria-hidden="true"></div>
 <div id="splash" aria-hidden="true"><div class="rays"></div><img id="splashArt" alt=""><div class="txt"><small id="splashLv"></small><b id="splashName"></b></div></div>
@@ -44,12 +45,12 @@
 <div id="callout" role="status"></div><div id="banner" aria-live="polite"></div>
 <div class="combo p1" id="combo0" aria-hidden="true"><b>0</b><span>HITS!</span></div><div class="combo p2" id="combo1" aria-hidden="true"><b>0</b><span>HITS!</span></div>
 <section id="brawlHud" aria-label="四人乱斗状态" hidden></section>
-<section id="vs" aria-hidden="true"><div class="vs-side p1"><img id="vsP1" alt=""><b id="vsName1"></b><small id="vsTitle1"></small></div><strong>VS</strong><div class="vs-side p2"><img id="vsP2" alt=""><b id="vsName2"></b><small id="vsTitle2"></small></div><p id="vsStage"></p></section>
+<section id="vs" aria-hidden="true"><div class="vs-side p1"><div class="vs-poster" id="vsCard1"><span class="poster-top">WANTED</span><div class="poster-photo"><img id="vsP1" alt=""></div><small id="vsTitle1"></small><b id="vsName1"></b><em class="poster-bounty" id="vsBounty1"></em></div></div><strong>VS</strong><div class="vs-side p2"><div class="vs-poster" id="vsCard2"><span class="poster-top">WANTED</span><div class="poster-photo"><img id="vsP2" alt=""></div><small id="vsTitle2"></small><b id="vsName2"></b><em class="poster-bounty" id="vsBounty2"></em></div></div><p id="vsStage"></p></section>
 <div id="cutin" aria-hidden="true"><div class="band"><img id="cutinPortrait" alt=""><div><small id="cutinLevel">LV 1</small><b id="cutinName"></b></div></div></div>
 <div id="loading" role="status">正在装载港湾…</div>
 <section id="select" aria-label="角色与场地选择">
   <div class="select-inner">
-    <h1 class="logo">GRAND BRAWL<small>海贼大乱斗 · GRAND BATTLE</small></h1>
+    <h1 class="logo">GRAND BRAWL<small>海贼大乱斗 · 港湾悬赏榜</small></h1>
     <div class="pick-row"><h2><span class="chip p1">1P</span>选择角色</h2><div class="roster" id="p1Roster"></div></div>
     <div class="pick-row"><h2><span class="chip p2">2P</span>对手角色 <button id="randomRival" class="link">随机</button></h2><div class="roster" id="p2Roster"></div></div>
     <div class="pick-row extra" hidden><h2><span class="chip p3">3P</span>队友 / 对手 <small class="rowhint" id="p3Hint"></small></h2><div class="roster" id="p3Roster"></div></div>
@@ -92,7 +93,7 @@
 <p class="hint">Q 切换朝向辅助。必杀先蓄力，地面圈标示范围：离开范围、闪避或攻击打断。三级必杀破防，蓄力被打断仍消耗能量。</p>
 </div></details></div>
 </footer>
-<dialog id="result"><small id="resultSub">港湾争夺战</small><img id="resultPortrait" alt=""><h1 id="resultTitle"></h1><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></dialog>
-<script type="module" src="arena.js?v=110"></script>
+<dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
+<script type="module" src="arena.js?v=112"></script>
 </body>
 </html>

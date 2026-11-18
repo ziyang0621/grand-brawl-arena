@@ -174,3 +174,43 @@ test('move+J is a close-range lunge for every character, including the gunner an
     attack(w,p,{x:1});assert.notEqual(p.attackType,'shot',id);advance(w,.5);assert.equal(w.shots.length,0,id+' fires nothing');
   }
 });
+
+import {formatBounty,fighterLine} from '../arena-roster.js';
+import {ceremonyPose,tripoExpression} from '../arena-tripo.js';
+test('every character has a distinct wanted-poster epithet, bounty and deterministic intro/win lines',()=>{
+  assert.equal(new Set(CHARACTER_IDS.map(id=>CHARACTERS[id].epithet)).size,6);
+  assert.equal(new Set(CHARACTER_IDS.map(id=>CHARACTERS[id].bounty)).size,6);
+  assert.equal(formatBounty(180000000),'180,000,000 G');
+  for(const id of CHARACTER_IDS){
+    const c=CHARACTERS[id];
+    assert.ok(c.bounty>=1e8&&c.epithet.length>=2,id);
+    assert.ok(Array.isArray(c.introLines)&&c.introLines.length>=2,id+' introLines');
+    assert.ok(Array.isArray(c.winLines)&&c.winLines.length>=2,id+' winLines');
+    assert.notEqual(fighterLine(id,'intro',0),fighterLine(id,'intro',1),id+' mirror-match intro lines differ');
+    assert.notEqual(fighterLine(id,'win',0),fighterLine(id,'win',1),id+' win lines cycle deterministically');
+    for(const line of [...c.introLines,...c.winLines,c.epithet,formatBounty(c.bounty)]){
+      assert.ok(!/贝利|BERRY|MARINE|฿/i.test(line),`${id} stays original: ${line}`);
+    }
+  }
+});
+test('intro and victory ceremony poses use valid clips and settle cleanly for Tripo and Blender rigs',()=>{
+  const tripoClips=new Set(['idle','attack_a','attack_b','heavy','shoot','skill','guard','carry','ult']);
+  const blenderClips=new Set(['idle','attack_a','attack_b','heavy','shoot','skill','guard','carry']);
+  for(const id of CHARACTER_IDS){
+    for(const u of [0,.25,.5,.75,1]){
+      const tp=ceremonyPose(id,'intro',u,{tripo:true,hasUlt:true});
+      const bp=ceremonyPose(id,'intro',u,{tripo:false,hasUlt:false});
+      assert.ok(tripoClips.has(tp.clip)&&Number.isFinite(tp.frame)&&tp.frame>=0,`${id} tripo intro @${u}`);
+      assert.ok(blenderClips.has(bp.clip)&&Number.isFinite(bp.frame)&&bp.frame>=0,`${id} blender intro @${u}`);
+    }
+    assert.equal(ceremonyPose(id,'intro',1,{tripo:true,hasUlt:true}).clip,'idle',`${id} settles to idle before FIGHT`);
+    for(const t of [0,.3,.8,1.6]){
+      const tw=ceremonyPose(id,'win',t,{tripo:true,hasUlt:true});
+      const bw=ceremonyPose(id,'win',t,{tripo:false,hasUlt:false});
+      assert.ok(tripoClips.has(tw.clip)&&Number.isFinite(tw.frame)&&tw.frame>=0,`${id} tripo win @${t}`);
+      assert.ok(blenderClips.has(bw.clip)&&Number.isFinite(bw.frame)&&bw.frame>=0,`${id} blender win @${t}`);
+    }
+  }
+  assert.equal(tripoExpression({intro:true}).mouth,'grin');
+  assert.equal(tripoExpression({won:true}).mark,'star');
+});
