@@ -101,6 +101,10 @@ export function createAudio(){
       g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v*.35,s+.18);g.gain.linearRampToValueAtTime(v*.25,s+.6);g.gain.exponentialRampToValueAtTime(.001,s+1.1);src.connect(b);b.connect(g);g.connect(d);src.start(s);src.stop(s+1.2);}
       [0,4].forEach(i=>osc('sawtooth',380+i*40,520,.5,.03,d,T(),i*.05));},
     flame(d){hiss('bandpass',300,1800,.6,.7,d,0,.7);hiss('lowpass',1500,100,.7,.6,d);osc('sawtooth',140,60,.4,.15,d);},
+    whistle(d){osc('triangle',1720,2120,.14,.22,d);osc('square',1740,2140,.12,.06,d);osc('triangle',2080,2680,.28,.24,d,T(),.15);hiss('bandpass',3200,4800,.25,.12,d,.14,4);},
+    stickyStick(d){osc('sine',240,720,.09,.35,d);osc('square',1320,1760,.08,.14,d,T(),.07);},
+    stickyBeep(d,o){const f=980+(o.k||0)*880;osc('square',f,f*1.04,.055,.11,d);},
+    chestOpen(d){[0,4,7,12,16,19].forEach((n,i)=>osc('triangle',MIDI(74+n),null,.18,.18,d,T(),i*.045));[12,19,24].forEach((n,i)=>osc('sine',MIDI(84+n),null,.12,.11,d,T(),.08+i*.06));},
     tick(d){osc('square',1000,1000,.03,.07,d);},
     ui(d){osc('triangle',660,880,.08,.12,d);}
   };

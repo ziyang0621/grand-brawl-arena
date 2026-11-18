@@ -185,7 +185,7 @@ test('three special levels spend matching energy and scale damage',()=>{
   const w=createWorld();w.training=true;const [p,q]=w.fighters;p.energy=3;p.x=0;q.x=2;cast(w,p,3);assert.ok(p.energy<1);assert.equal(p.skillLevel,3);assert.equal(q.hp,58);assert.ok(w.events.some(e=>e.type==='skill'&&e.level===3));
 });
 test('container classes use separate loot pools',()=>{
-  const pools={barrel:['bomb','poison','virus','slow'],crate:['meat','beer','bomb'],chest:['sword','beer','meat']};for(const kind of Object.keys(pools)){const w=createWorld();w.training=true;const p=w.fighters[0],c=w.crates[0];c.kind=kind;p.x=c.x;p.z=c.z;cast(w,p);assert.ok(pools[kind].includes(w.events.find(e=>e.type==='break').item));}
+  const pools={barrel:['bomb','sticky','poison','virus','slow'],crate:['meat','beer','bomb','sticky'],chest:['sword','assist','beer','meat']};for(const kind of Object.keys(pools)){const w=createWorld();w.training=true;const p=w.fighters[0],c=w.crates[0];c.kind=kind;p.x=c.x;p.z=c.z;cast(w,p);assert.ok(pools[kind].includes(w.events.find(e=>e.type==='break').item));}
 });
 test('port stage schedules cannon fire and a warning before the wave',()=>{
   const w=createWorld();w.nextCannonTick=1;w.nextWaveTick=1;step(w);assert.equal(w.cannonballs.length,1);assert.ok(w.waveWarning>0);assert.ok(w.events.some(e=>e.type==='hazardWarn'&&e.kind==='cannon'),'winds up first');assert.equal(w.events.some(e=>e.type==='cannon'),false,'not fired yet');assert.ok(w.events.some(e=>e.type==='waveWarning'));

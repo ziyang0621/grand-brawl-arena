@@ -87,6 +87,30 @@ export function poseSnowCrew(c,k,t,fired,after){
     if(after>.6){const cheer=Math.abs(Math.sin(after*8));arms[0].rotation.set(-2.9,0,.3);arms[1].rotation.set(-2.9,0,-.3);c.position.y=cheer*.18;}
   }
 }
+// Summoned partner assist crew: cook tosses meat, bombardier calls artillery, vanguard charges behind a buckler shield.
+export function poseAssistCrew(c,role,t,phase){
+  const {body,head,arms,legs,torch,flame}=c.userData;
+  torch.visible=role==='bombard';
+  if(torch.visible)flame.scale.set(1+.2*Math.sin(t*32),1.6+.35*Math.sin(t*25),1);
+  if(c.userData.glb){
+    if(role==='vanguard'&&phase==='charge')clip(c,'reach',t*2.4);
+    else if(role==='vanguard'&&phase==='windup')clipAt(c,'reach',Math.min(1,t/.38));
+    else if(t<1.1)clip(c,role==='bombard'?'reach':'throw',t*1.6);
+    else clip(c,'cheer',t*1.2);
+    return;
+  }
+  if(role==='vanguard'){
+    const run=phase==='charge'?Math.sin(t*26):0;
+    body.rotation.x=phase==='charge'?.34:.16;head.rotation.x=-.18;
+    arms[0].rotation.set(-1.35,0,.35);arms[1].rotation.set(-.85+run*.35,0,-.2);
+    legs[0].rotation.x=run*.65;legs[1].rotation.x=-run*.65;
+  }else{
+    const swing=Math.sin(t*14);
+    body.rotation.x=.08+swing*.08;head.rotation.x=-.12;
+    arms[0].rotation.set(-2.3+swing*.5,0,.28);arms[1].rotation.set(role==='bombard'?-2.5:-2.1-swing*.5,0,-.28);
+    legs[0].rotation.x=swing*.2;legs[1].rotation.x=-swing*.2;
+  }
+}
 
 // Cheering onlookers at the back edge of each stage: idle sway, now and then a jump with both arms up.
 // [x, z, y, look, facing offset]; kept outside the playable z range (|z| <= 8).

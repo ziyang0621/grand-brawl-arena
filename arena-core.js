@@ -12,7 +12,7 @@ const CLASSIC_DUEL_SPAWNS=[[-3.4,2],[3.4,2]],CLASSIC_BRAWL_SPAWNS=[[-4.5,2.5],[4
 const WIDE_DUEL_SPAWNS=[[-8.6,2.4],[8.6,2.4]],WIDE_BRAWL_SPAWNS=[[-9.8,3.6],[9.8,3.6],[-9.8,-3.2],[9.8,-3.2]];
 const CRATE_SPAWNS=[[-13.6,-6.2],[-11.4,4.2],[-7,-4],[-2,3],[4,-4],[8,4],[11.4,4.2],[13.6,-6.2],[0,6],[-4,-6]];
 export function supported(x,z,p,r=0){return Math.abs(x-p.x)<=p.w/2+r&&Math.abs(z-p.z)<=p.d/2+r;}
-export function createFighter(id,x,z,char=DEFAULT_CHARS[id===1?1:0]){return {id,team:id,char:CHARACTERS[char]?char:DEFAULT_CHARS[id===1?1:0],x,y:0,z,spawnX:x,spawnZ:z,vx:0,vy:0,vz:0,respawnTimer:0,lives:1,climbing:false,vulnTime:0,fx:x<=0?1:-1,fz:0,hp:100,grounded:true,jumps:0,jumpBuffer:0,coyote:0,attackTime:0,attackCD:0,attackType:'light',combo:0,comboWindow:0,comboQueued:false,comboInput:null,hitDone:false,landTime:0,skillTime:0,skillLevel:1,skillCD:0,energy:1,energyMax:3,bombCD:0,dodgeCD:0,dodgeTime:0,stun:0,invuln:0,hurtTime:0,hurtKind:'melee',burnTime:0,virusTime:0,blocking:false,guardPrev:false,parryWindow:0,knocked:0,grabbed:0,grabbedBy:null,grabbedTarget:null,grabEscape:0,grabThrow:'forward',grabHoldTime:0,carrying:null,item:null,weapon:null,attackBoost:1,attackBoostTime:0,poisonTime:0,poisonTick:0,slowTime:0,walk:0,support:'ground'};}
+export function createFighter(id,x,z,char=DEFAULT_CHARS[id===1?1:0]){return {id,team:id,char:CHARACTERS[char]?char:DEFAULT_CHARS[id===1?1:0],x,y:0,z,spawnX:x,spawnZ:z,vx:0,vy:0,vz:0,respawnTimer:0,lives:1,climbing:false,vulnTime:0,fx:x<=0?1:-1,fz:0,hp:100,grounded:true,jumps:0,jumpBuffer:0,coyote:0,attackTime:0,attackCD:0,attackType:'light',combo:0,comboWindow:0,comboQueued:false,comboInput:null,hitDone:false,landTime:0,skillTime:0,skillLevel:1,skillCD:0,energy:1,energyMax:3,bombCD:0,dodgeCD:0,dodgeTime:0,stun:0,invuln:0,hurtTime:0,hurtKind:'melee',burnTime:0,virusTime:0,blocking:false,guardPrev:false,parryWindow:0,knocked:0,grabbed:0,grabbedBy:null,grabbedTarget:null,grabEscape:0,grabThrow:'forward',grabHoldTime:0,carrying:null,item:null,stickyBomb:null,weapon:null,attackBoost:1,attackBoostTime:0,poisonTime:0,poisonTick:0,slowTime:0,walk:0,support:'ground'};}
 // Terrain zones are world state (a copy of the stage's), so the stage can change during a match: holes open, quicksand spreads, thrown traps appear.
 const initialZones=id=>stageOf(id).zones.map((z,i)=>{const o={...z,id:z.id??'z'+i};if(z.r!==undefined)o.r0=z.r;if(z.w!==undefined){o.w0=z.w;o.d0=z.d;}return o;});
 // The stage as the simulation sees it right now: the static decks and rules plus this world's live zones.
@@ -22,7 +22,7 @@ export const EDGE={x:17.5,zFront:10.3,zBack:-10.3,fall:-3.4,damage:25};
 const outside=(x,z)=>Math.abs(x)>EDGE.x+.05||z>EDGE.zFront+.05;
 const stageBounds=w=>stageOf(w.stage).edge?{x:EDGE.x,z:EDGE.zFront}:{x:14.5,z:8.5};
 const spawnsFor=(stageId,brawl)=>stageOf(stageId).edge?(brawl?WIDE_BRAWL_SPAWNS:WIDE_DUEL_SPAWNS):(brawl?CLASSIC_BRAWL_SPAWNS:CLASSIC_DUEL_SPAWNS);
-export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120,stageId=options.stage||'classic',spawns=spawnsFor(stageId,brawl);return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,training:false,online:false,stock:false,ended:false,winner:null,stage:stageId,bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...spawns[i],c),{team:teams[i]})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],events:[],pickups:[],pieces:makePieces(stageOf(stageId)),crates:makeCrates(stageOf(stageId)),zones:initialZones(stageId),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
+export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120,stageId=options.stage||'classic',spawns=spawnsFor(stageId,brawl);return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,training:false,online:false,stock:false,ended:false,winner:null,stage:stageId,bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...spawns[i],c),{team:teams[i]})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],assists:[],nextAssist:0,events:[],pickups:[],pieces:makePieces(stageOf(stageId)),crates:makeCrates(stageOf(stageId)),zones:initialZones(stageId),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
 function emit(w,type,data){w.events.push({type,...data});}
 // ---- Destructible set pieces: masts, pillars and ice columns block movement until they are broken. ----
 export const CANNON_WARN=1.5,SNOWBALL_WARN=1.6;
@@ -89,6 +89,7 @@ function collidePieces(w){
 }
 // Where a thrown bomb or bottle will land, for the on-screen marker (same physics as the update loop).
 export function predictBomb(w,b){
+  if(b.planted)return {x:b.x,z:b.z,y:Math.max(0,b.y-.22),time:0};
   const stage=stageOf(w.stage);let {x,y,z,vx,vy,vz,life}=b;const dt=1/60;
   for(let t=0;t<3;t+=dt){
     const oldY=y;life-=dt;vy-=16*dt;x+=vx*dt;y+=vy*dt;z+=vz*dt;
@@ -176,6 +177,12 @@ function hit(w,p,q,damage,force,options={}){
   const brokeGuard=Boolean(guarded&&options.guardBreak);if(brokeGuard)emit(w,'guardBreak',{x:q.x,y:q.y+1.4,z:q.z,id:q.id});
   if(q.blocking&&melee&&!front)emit(w,'flank',{x:q.x,y:q.y+1.4,z:q.z,id:q.id});
   q.blocking=false;
+  // PS2 hot-potato sticky bomb: a clean melee hit or grab passes the ticking bomb onto the target!
+  if(p.owner===undefined&&(melee||options.grab)&&p.stickyBomb&&p.stickyBomb.passCD<=0&&!q.stickyBomb){
+    const timer=Math.max(p.stickyBomb.timer,1.35);
+    q.stickyBomb={timer,owner:p.id,passCD:.45};p.stickyBomb=null;
+    emit(w,'stickyPass',{from:p.id,to:q.id,timer,x:q.x,y:q.y+2.1,z:q.z});
+  }
   dropHeld(w,q);
   cancelRecovery(q);
   cancelSkill(w,q);
@@ -263,16 +270,40 @@ export function grab(w,p,input={}){
   if(c){c.heldBy=p.id;p.carrying={kind:'crate',id:c.id};p.carryHeavy=c.kind==='anchor';emit(w,'lift',{id:p.id,kind:c.kind,x:p.x,y:p.y+2,z:p.z});return;}
   p.grabThrow=(input.z||0)<-.5?'high':'forward';beginAttack(w,p,'grab');
 }
+export const ASSIST_ROLES=['cookCrew','bombard','vanguard'];
+function attachSticky(w,target,ownerId,timer=4.4){
+  if(!target||target.hp<=0)return false;
+  target.stickyBomb={timer,owner:ownerId,passCD:.45};
+  emit(w,'stickyAttach',{id:target.id,owner:ownerId,timer,x:target.x,y:target.y+2.1,z:target.z});
+  return true;
+}
+export function summonAssist(w,p,forcedRole){
+  if(!p||p.hp<=0)return null;
+  const B=stageBounds(w),q=nearestFoe(w,p)||p;
+  const role=ASSIST_ROLES.includes(forcedRole)?forcedRole:(p.hp<=62&&rnd(w)<.55?'cookCrew':ASSIST_ROLES[Math.floor(rnd(w)*ASSIST_ROLES.length)]);
+  const dx=q.x-p.x,dz=q.z-p.z,dl=Math.hypot(dx,dz)||1,fx=q===p?p.fx:dx/dl,fz=q===p?p.fz:dz/dl;
+  const x=clamp(p.x-fx*1.25-fz*.85,-B.x+1.4,B.x-1.4),z=clamp(p.z-fz*1.25+fx*.85,-B.z+1.4,B.z-1.4),y=floorAt(stageOf(w.stage),x,z,p.y+.6);
+  const a={id:(w.nextAssist??=0),owner:p.id,team:p.team,char:p.char,role,x,y,z,fx,fz,t:0,dur:role==='vanguard'?1.45:1.55,step:0,hits:[],phase:role==='vanguard'?'windup':'act'};
+  w.nextAssist++;(w.assists??=[]).push(a);
+  if(role==='cookCrew'&&p.hp<100){p.hp=Math.min(100,p.hp+10);emit(w,'heal',{id:p.id,x:p.x,y:p.y+1,z:p.z});}
+  emit(w,'assistCall',{id:a.id,owner:p.id,char:p.char,role,x,y,z,fx,fz});
+  return a;
+}
 export function bomb(w,p){
   if(unableToAct(w,p)||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||!p.item)return;
   if(p.item==='meat'){p.hp=Math.min(100,p.hp+20);emit(w,'heal',{id:p.id,x:p.x,y:p.y+1,z:p.z});p.item=null;return;}
   if(p.item==='beer'){p.attackBoost=1.55;p.attackBoostTime=8;emit(w,'power',{id:p.id,item:p.item,x:p.x,y:p.y+1,z:p.z});p.item=null;return;}
   if(p.item==='sword'){p.attackBoost=1.35;p.attackBoostTime=10;p.weapon='sword';emit(w,'ready',{id:p.id,item:p.item});p.item=null;return;}
+  if(p.item==='assist'){p.item=null;p.tossTime=.28;p.tossTwo=false;summonAssist(w,p);return;}
   if(p.item==='rollball'){   // a snowball that grows as it rolls
     p.item=null;w.cannonballs.push({id:w.nextCannon++,owner:p.id,kind:'rollball',x:p.x+p.fx*1.1,y:.55,z:p.z+p.fz*1.1,vx:p.fx*7.6,vz:p.fz*7.6,vy:0,life:3.6,delay:0,size:.5,hits:[]});
     emit(w,'rollThrow',{id:p.id,x:p.x+p.fx,y:p.y+1,z:p.z+p.fz});return;
   }
-  const kind=p.item;p.item=null;const bottle=kind==='poison'||kind==='virus'||kind==='slow'||kind==='trap',speed=kind==='slow'?6.2:5.8,arc=kind==='slow'?5.2:4.6;w.bombs.push({id:w.nextBomb++,owner:p.id,kind,x:p.x+p.fx*.8,y:p.y+1.3,z:p.z+p.fz*.8,vx:p.fx*(bottle?speed:7.5),vy:bottle?arc:6.5,vz:p.fz*(bottle?speed:7.5),life:bottle?1.05:1.2});p.tossTime=.32;p.tossTwo=false;emit(w,'throw',{id:p.id,kind});
+  const kind=p.item;p.item=null;
+  if(kind==='sticky')assistAim(w,p,9.5);
+  const bottle=kind==='poison'||kind==='virus'||kind==='slow'||kind==='trap',sticky=kind==='sticky',speed=sticky?8.8:kind==='slow'?6.2:bottle?5.8:7.5,arc=sticky?5.2:kind==='slow'?5.2:bottle?4.6:6.5;
+  w.bombs.push({id:w.nextBomb++,owner:p.id,kind,x:p.x+p.fx*.8,y:p.y+1.3,z:p.z+p.fz*.8,vx:p.fx*speed,vy:arc,vz:p.fz*speed,life:sticky?1.35:bottle?1.05:1.2});
+  p.tossTime=.32;p.tossTwo=false;emit(w,'throw',{id:p.id,kind});
 }
 // Each roster member keeps the shared 3-level gauge but owns a different area shape.
 function skillSpec(w,p,level){
@@ -356,7 +387,7 @@ function releaseSkill(w,p){
 }
 export function sprint(p){if(p.hp<=0||!p.grounded||p.knocked>0||p.stun>0||p.blocking||p.carrying||p.grabbedTarget!==null||p.grabbedBy!==null||p.skillTime>0)return;p.running=true;}
 export function dodge(p){if(p.dodgeCD>0||p.knocked>0||p.stun>0||p.hp<=0||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillTime>0||p.poisonTime>0||p.virusTime>0||p.slowTime>0)return;const burst=p.terrain==='quicksand'?7:12;p.dodgeCD=1.2;p.dodgeTime=.18;p.invuln=.24;p.vx=p.fx*burst;p.vz=p.fz*burst;}
-const LOOT={barrel:['bomb','bomb','poison','virus','slow'],crate:['meat','meat','beer','bomb'],chest:['sword','beer','meat','sword']};
+const LOOT={barrel:['bomb','bomb','sticky','poison','virus','slow'],crate:['meat','meat','beer','bomb','sticky'],chest:['sword','assist','beer','meat','assist']};
 // Loot lands on whatever floor is under the break: a deck top if the container was up there.
 function floorAt(stage,x,z,y){let top=0;for(const d of stage.platforms)if(supported(x,z,d,-.1)&&d.top<=y+.5&&d.top>top)top=d.top;return top;}
 // Powder keg: no loot, it just goes off. Neighbouring crates and kegs are caught in the blast, so they chain.
@@ -444,7 +475,8 @@ function ai(w,p,q){
   else if(p.attackTime<=0)p.comboBacked=false;
   const breather=p.y<.5&&(p.breatherUntil||0)>w.tick&&!q.pendingSkill;
   const hazards=[...w.clouds.filter(c=>c.life>0&&Math.abs(p.y+1-c.y)<2.8),
-    ...w.bombs.filter(b=>b.kind==='bomb'&&b.life<.65&&Math.abs(p.y+1-b.y)<2.8).map(b=>({...b,radius:3})),
+    ...w.bombs.filter(b=>(b.kind==='bomb'||b.kind==='mortar'||b.kind==='sticky')&&b.life<.65&&Math.abs(p.y+1-b.y)<2.8).map(b=>({...b,radius:b.planted?1.7:3})),
+    ...(w.assists||[]).filter(a=>a.role==='vanguard'&&a.team!==p.team&&Math.abs(p.y-a.y)<1.5).map(a=>({x:a.x+a.fx*1.4,z:a.z+a.fz*1.4,radius:2})),
     ...w.cannonballs.filter(c=>c.kind==='rock').map(c=>({x:c.x,z:c.z,radius:1.8})),
     ...(w.zones||[]).filter(z=>z.kind==='water').map(z=>({x:z.x,z:z.z,radius:Math.max(z.w||0,z.d||0)/2*.8+.4,y:0,life:1})),
     ...(stageOf(w.stage).vents||[]).filter(v=>ventState(v,w.tick).phase!=='idle'&&p.y<1.4).map(v=>({x:v.x,z:v.z,radius:v.r})),
@@ -526,6 +558,19 @@ function ai(w,p,q){
     return d>8.2?{x:p.fx,z:p.fz}:{x:0,z:0};
   }
   if(p.item==='sword'||p.item==='beer'||(p.item==='meat'&&p.hp<80))bomb(w,p);
+  if(p.item==='assist'&&w.tick>140&&due(w,p,42))bomb(w,p);
+  // Hot-potato sticky bomb panic: a tagged CPU sprints straight at its rival to pass the bomb, while an untagged CPU keeps away from a ticking rival!
+  if(p.stickyBomb){
+    p.breatherUntil=0;faceTarget(p,q);
+    if(d>2.4&&p.grounded&&!p.running)sprint(p);
+    if(d<2.35&&Math.abs(p.y-q.y)<1.5&&due(w,p,16)){if(q.blocking)heavy(w,p);else attack(w,p);}
+    else if(d>=2.35&&d<5.6&&p.grounded&&Math.abs(p.y-q.y)<1.4&&due(w,p,52))attack(w,p,{x:p.fx,z:p.fz});
+    return d>1.5?{x:p.fx,z:p.fz}:{x:0,z:0};
+  }
+  if(q.stickyBomb&&d<6.8&&Math.abs(p.y-q.y)<1.8){
+    const side=p.id%2?1:-1;if(d>4.5&&isRanged&&due(w,p,120))heavy(w,p,{});
+    return {x:-p.fx*.92-p.fz*.38*side,z:-p.fz*.92+p.fx*.38*side};
+  }
   const opening=w.tick<320&&d>(foeKiter&&!isRanged?10.5:5);
   if(d>2.6||p.hp<55||breather||opening){
     const loot=w.pickups.filter(h=>h.life>0&&distance(p,h)<12.5&&
@@ -690,7 +735,7 @@ function nextRound(w){
   const sp=spawnsFor(w.stage,w.brawl);
   w.fighters=w.fighters.map((p,i)=>{const [sx,sz]=sp[i]||[p.id===0?-8.6:8.6,2.4];const n=createFighter(p.id,sx,sz,p.char);n.team=p.team;n.energy=Math.max(1,p.energy);n.aimAssist=p.aimAssist;return n;});
   w.zones=initialZones(w.stage);w.chg={};w.monsters=[];w.stageStep=0;w.nextMonsterTick=w.tick+3600;w.nextSupplyTick=w.tick+3600;
-  w.bombs=[];w.shots=[];w.clouds=[];w.props=[];w.cannonballs=[];w.ventCycle={};w.ventWarned={};w.pickups=[];w.pieces=makePieces(stageOf(w.stage));
+  w.bombs=[];w.shots=[];w.clouds=[];w.props=[];w.cannonballs=[];w.assists=[];w.ventCycle={};w.ventWarned={};w.pickups=[];w.pieces=makePieces(stageOf(w.stage));
   for(const c of w.crates)if(c.heldBy!==null){c.heldBy=null;c.falling=true;c.dropSpeed=0;}
   Object.assign(w,{nextCannonTick:w.tick+900,nextWaveTick:w.tick+2400,waveWarning:0,waveTime:0,wavePending:false,intro:1.8});
   emit(w,'roundStart',{roundNo:w.roundNo});
@@ -868,7 +913,7 @@ function ringOut(w,p){
   }
   emit(w,'ringOut',{id:p.id,kind,x:clamp(p.x,-EDGE.x-1,EDGE.x+1),y:kind==='edge'?-1.4:.1,z:clamp(p.z,-EDGE.zFront-.5,EDGE.zFront+1.5)});
   p.hp=Math.max(0,p.hp-EDGE.damage);
-  dropHeld(w,p);cancelRecovery(p);cancelSkill(w,p);
+  p.stickyBomb=null;dropHeld(w,p);cancelRecovery(p);cancelSkill(w,p);
   let sx=p.spawnX,sz=p.spawnZ;
   if(zoneAt(dynStage(w),sx,sz)?.kind==='water'){sx=0;sz=1.5;}
   Object.assign(p,{x:sx,y:0,z:sz,vx:0,vy:0,vz:0,grounded:true,support:'ground',knocked:p.hp<=0?1:0,stun:.45,invuln:p.hp<=0?0:1.8,hurtTime:0,dodgeTime:0,attackTime:0,sinkTime:0,sink:0,mantle:null,climbing:false,edgeSave:false,juggle:0});
@@ -896,7 +941,7 @@ export function step(w,input={},dt=STEP){
     if(p.knocked<=0||p.hp<=0||p.poisonTime>0||p.virusTime>0||p.slowTime>0)p.recoveryBuffer=0;
     if(p.hp<=0||p.respawnTimer>0||p.knocked>0||p.grabbedBy!==null)cancelSkill(w,p);
     if(p.hp<=0||p.respawnTimer>0){cancelRecovery(p);dropHeld(w,p);if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder)releaseGrab(w,holder,p,false,true);}}
-    if(p.respawnTimer>0){p.respawnTimer=Math.max(0,p.respawnTimer-dt);if(p.respawnTimer===0){p.hp=100;p.x=p.spawnX;p.y=0;p.z=p.spawnZ;p.vx=0;p.vy=0;p.vz=0;p.grounded=true;p.support='ground';p.invuln=1.5;p.hurtTime=0;p.burnTime=0;p.virusTime=0;p.poisonTime=0;p.slowTime=0;p.knocked=0;p.grabbed=0;p.grabbedBy=null;p.grabbedTarget=null;p.grabHoldTime=0;p.grabEscape=0;p.comboQueued=false;p.comboWindow=0;p.carrying=null;p.weapon=null;p.stun=0;p.attackTime=0;p.skillTime=0;p.jumpBuffer=0;p.blocking=false;p.guardPrev=false;p.parryWindow=0;emit(w,'respawn',{id:p.id,x:p.x,y:1,z:p.z});}else continue;}
+    if(p.respawnTimer>0){p.respawnTimer=Math.max(0,p.respawnTimer-dt);if(p.respawnTimer===0){p.hp=100;p.x=p.spawnX;p.y=0;p.z=p.spawnZ;p.vx=0;p.vy=0;p.vz=0;p.grounded=true;p.support='ground';p.invuln=1.5;p.hurtTime=0;p.burnTime=0;p.virusTime=0;p.poisonTime=0;p.slowTime=0;p.knocked=0;p.grabbed=0;p.grabbedBy=null;p.grabbedTarget=null;p.grabHoldTime=0;p.grabEscape=0;p.comboQueued=false;p.comboWindow=0;p.carrying=null;p.stickyBomb=null;p.weapon=null;p.stun=0;p.attackTime=0;p.skillTime=0;p.jumpBuffer=0;p.blocking=false;p.guardPrev=false;p.parryWindow=0;emit(w,'respawn',{id:p.id,x:p.x,y:1,z:p.z});}else continue;}
     p.attackBoostTime=Math.max(0,p.attackBoostTime-dt);if(p.attackBoostTime===0){p.attackBoost=1;p.weapon=null;}
     p.slowTime=Math.max(0,p.slowTime-dt);p.poisonTime=Math.max(0,p.poisonTime-dt);p.virusTime=Math.max(0,p.virusTime-dt);p.burnTime=Math.max(0,p.burnTime-dt);p.hurtTime=Math.max(0,p.hurtTime-dt);p.poisonTick+=dt;
     if(p.poisonTime>0&&p.poisonTick>=1){p.poisonTick=0;p.hp=Math.max(0,p.hp-4);p.hurtTime=.35;p.hurtKind='poison';emit(w,'dot',{id:p.id,x:p.x,y:p.y+1.2,z:p.z,damage:4});}
@@ -979,9 +1024,26 @@ export function step(w,input={},dt=STEP){
     if(!inGrab&&d<.85&&Math.abs(a.y-b.y)<1.6){const nx=d>.001?(b.x-a.x)/d:1,nz=d>.001?(b.z-a.z)/d:0,push=(.85-d)/2;a.x-=nx*push;a.z-=nz*push;b.x+=nx*push;b.z+=nz*push;}
   }
   for(let i=w.bombs.length-1;i>=0;i--){
-    const s=w.bombs[i],oldY=s.y;s.life-=dt;s.vy-=16*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;
-    const ground=s.y<.22||stageOf(w.stage).platforms.some(p=>supported(s.x,s.z,p)&&s.vy<0&&oldY>=p.top+.22&&s.y<=p.top+.22);
-    const contact=w.fighters.some(p=>p.hp>0&&distance(p,s)<.65&&Math.abs(p.y+1-s.y)<1);
+    const s=w.bombs[i],oldY=s.y;s.life-=dt;
+    if(s.planted){
+      s.age=(s.age||0)+dt;
+      const victim=w.fighters.find(p=>p.hp>0&&p.respawnTimer<=0&&!p.stickyBomb&&(s.age>.45||p.id!==s.owner&&p.team!==w.fighters[s.owner]?.team)&&distance(p,s)<1.25&&Math.abs(p.y+.22-s.y)<1.2);
+      if(victim){attachSticky(w,victim,s.owner,Math.max(2.4,s.life+1.2));w.bombs.splice(i,1);continue;}
+      if(s.life>0)continue;
+    }else{
+      s.vy-=16*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;
+      if(s.kind==='sticky'){
+        const foe=w.fighters.find(p=>p.hp>0&&p.respawnTimer<=0&&!p.stickyBomb&&p.id!==s.owner&&p.team!==w.fighters[s.owner]?.team&&distance(p,s)<1.0&&Math.abs(p.y+1-s.y)<1.25);
+        if(foe){attachSticky(w,foe,s.owner,4.4);w.bombs.splice(i,1);continue;}
+      }
+    }
+    const ground=!s.planted&&(s.y<.22||stageOf(w.stage).platforms.some(p=>supported(s.x,s.z,p)&&s.vy<0&&oldY>=p.top+.22&&s.y<=p.top+.22));
+    const contact=!s.planted&&s.kind!=='sticky'&&w.fighters.some(p=>p.hp>0&&(s.kind!=='mortar'||p.id!==s.owner&&p.team!==w.fighters[s.owner]?.team)&&distance(p,s)<.65&&Math.abs(p.y+1-s.y)<1);
+    if(s.kind==='sticky'&&ground){
+      const nearFoe=w.fighters.find(p=>p.hp>0&&p.respawnTimer<=0&&!p.stickyBomb&&p.id!==s.owner&&p.team!==w.fighters[s.owner]?.team&&distance(p,s)<1.45&&Math.abs(p.y-s.y)<1.3);
+      if(nearFoe){attachSticky(w,nearFoe,s.owner,4.4);w.bombs.splice(i,1);continue;}
+      s.planted=true;s.vx=s.vy=s.vz=0;s.y=floorAt(stageOf(w.stage),s.x,s.z,oldY)+.22;s.life=3.2;s.age=0;emit(w,'stickyPlant',{x:s.x,y:s.y,z:s.z});continue;
+    }
     if(ground||contact||s.life<=0){
       if(s.kind==='trap'){   // a bottle of living sand: it opens a quicksand pit where it lands (on the ground only), for 7 seconds, at most three at a time
         if(s.y<.7){const B=stageBounds(w),traps=w.zones.filter(z=>z.trap);if(traps.length>=3){const i=w.zones.indexOf(traps[0]);w.zones.splice(i,1);emit(w,'zoneGone',{id:traps[0].id});}
@@ -990,12 +1052,60 @@ export function step(w,input={},dt=STEP){
       }else if(s.kind==='poison'||s.kind==='virus'||s.kind==='slow'){
         const radius=s.kind==='virus'?2.8:s.kind==='slow'?2.4:2.2;const life=s.kind==='virus'?7:s.kind==='slow'?4:5;w.clouds.push({id:w.nextCloud++,owner:s.owner,kind:s.kind,x:s.x,y:Math.max(.2,s.y),z:s.z,life,radius,tick:0});emit(w,'cloud',{x:s.x,y:Math.max(.2,s.y),z:s.z,kind:s.kind});
       }else{
+        const mortar=s.kind==='mortar';
         emit(w,'explosion',{x:s.x,y:s.y,z:s.z,kind:s.kind});
-        for(const p of w.fighters)if(distance(p,s)<3&&Math.abs(p.y+1-s.y)<2.8){const blocked=p.blocking;const damage=s.kind==='slow'?7:20;const connected=hit(w,s,p,damage,s.kind==='slow'?5:10,{kind:s.kind});if(connected&&!blocked&&s.kind==='slow'){p.slowTime=5;emit(w,'slow',{id:p.id,x:p.x,y:p.y+1,z:p.z});}}
-        for(const c of w.crates)if(c.hp>0&&distance(c,s)<3)breakCrate(w,c,2);
+        for(const p of w.fighters)if((!mortar||p.id!==s.owner&&p.team!==w.fighters[s.owner]?.team)&&distance(p,s)<(mortar?2.7:3)&&Math.abs(p.y+1-s.y)<2.8){const blocked=p.blocking;const damage=s.kind==='slow'?7:mortar?15:20;const connected=hit(w,s,p,damage,s.kind==='slow'?5:mortar?9:10,{kind:'bomb'});if(connected&&!blocked&&s.kind==='slow'){p.slowTime=5;emit(w,'slow',{id:p.id,x:p.x,y:p.y+1,z:p.z});}}
+        for(const c of w.crates)if(c.hp>0&&distance(c,s)<(mortar?2.7:3))breakCrate(w,c,2);
         for(const pc of w.pieces)if(pc.state==='standing'&&distance(pc,s)<3+pc.r)hurtPiece(w,pc,s.kind==='slow'?10:45,{owner:s.owner,x:s.x,z:s.z});
       }
       w.bombs.splice(i,1);
+    }
+  }
+  // Sticky bombs attached to fighters: tick down and explode right on the carrier (unblockable for whoever is wearing it!).
+  for(const p of w.fighters)if(p.stickyBomb){
+    if(p.hp<=0||p.respawnTimer>0){p.stickyBomb=null;continue;}
+    p.stickyBomb.timer-=dt;p.stickyBomb.passCD=Math.max(0,(p.stickyBomb.passCD||0)-dt);
+    if(p.stickyBomb.timer<=0){
+      const sb=p.stickyBomb;p.stickyBomb=null;
+      const bx=p.x,by=p.y+1.1,bz=p.z;
+      emit(w,'explosion',{x:bx,y:by,z:bz,kind:'sticky',id:p.id});
+      p.invuln=0;
+      hit(w,{owner:sb.owner===p.id?-1:sb.owner,x:bx-p.fx*.2,y:by,z:bz-p.fz*.2,fx:-p.fx,fz:-p.fz},p,24,11,{kind:'bomb',guardBreak:true});
+      for(const q of w.fighters)if(q!==p&&q.hp>0&&distance(q,p)<3&&Math.abs(q.y-p.y)<2.6)hit(w,{owner:sb.owner,x:bx,y:by,z:bz},q,18,9.5,{kind:'bomb'});
+      for(const c of w.crates)if(c.hp>0&&distance(c,p)<3)breakCrate(w,c,2);
+      for(const pc of w.pieces)if(pc.state==='standing'&&distance(pc,p)<3+pc.r)hurtPiece(w,pc,45,{owner:sb.owner,x:bx,z:bz});
+    }
+  }
+  // Crew assists summoned via whistle: cook tosses meat, bombardier calls 3 mortars, vanguard charges across the arena.
+  if(w.assists?.length){
+    const B=stageBounds(w),stage=stageOf(w.stage);
+    for(let i=w.assists.length-1;i>=0;i--){
+      const a=w.assists[i],owner=w.fighters.find(f=>f.id===a.owner);a.t+=dt;
+      if(a.role==='cookCrew'){
+        while(a.step<2&&a.t>=.38+a.step*.42){
+          const side=a.step?-.75:.75,mx=clamp(a.x+a.fx*(1.15+a.step*.95)-a.fz*side,-B.x+1,B.x-1),mz=clamp(a.z+a.fz*(1.15+a.step*.95)+a.fx*side,-B.z+1,B.z-1),my=floorAt(stage,mx,mz,a.y+.6);
+          w.pickups.push({type:'meat',x:mx,y:my,z:mz,life:20});emit(w,'assistAct',{id:a.id,role:a.role,x:mx,y:my+.5,z:mz});a.step++;
+        }
+      }else if(a.role==='bombard'){
+        while(a.step<3&&a.t>=.32+a.step*.3){
+          const foe=owner?nearestFoe(w,owner):null,spread=(a.step-1)*1.35,side=a.step%2?.75:-.75;
+          const tx=clamp((foe?foe.x:a.x+a.fx*7)+a.fx*spread*.4-a.fz*side,-B.x+1,B.x-1),tz=clamp((foe?foe.z:a.z+a.fz*7)+a.fz*spread*.4+a.fx*side,-B.z+1,B.z-1),ty=foe?foe.y:0,T=.82;
+          if(foe)faceTarget(a,foe);
+          w.bombs.push({id:w.nextBomb++,owner:a.owner,kind:'mortar',x:a.x,y:a.y+1.6,z:a.z,vx:(tx-a.x)/T,vy:(ty-(a.y+1.6)+8*T*T)/T,vz:(tz-a.z)/T,life:1.3});
+          emit(w,'assistAct',{id:a.id,role:a.role,x:a.x,y:a.y+1.5,z:a.z});a.step++;
+        }
+      }else if(a.role==='vanguard'){
+        if(a.t<.38){const foe=owner?nearestFoe(w,owner):null;if(foe){const d=distance(a,foe)||1;a.fx=(foe.x-a.x)/d;a.fz=(foe.z-a.z)/d;}}
+        else if(a.t<1.26){
+          if(a.phase!=='charge'){a.phase='charge';emit(w,'assistAct',{id:a.id,role:a.role,x:a.x,y:a.y+1,z:a.z});}
+          a.x=clamp(a.x+a.fx*13.5*dt,-B.x+.8,B.x-.8);a.z=clamp(a.z+a.fz*13.5*dt,-B.z+.8,B.z-.8);a.y=floorAt(stage,a.x,a.z,a.y+.9);
+          for(const q of w.fighters)if(q.hp>0&&q.id!==a.owner&&q.team!==a.team&&!a.hits.includes(q.id)&&distance(a,q)<1.35&&Math.abs(q.y-a.y)<1.5){
+            a.hits.push(q.id);hit(w,{owner:a.owner,x:a.x-a.fx*.3,y:a.y+1,z:a.z-a.fz*.3,fx:a.fx,fz:a.fz},q,18,10.5,{kind:'shieldBash',guardBreak:true});
+          }
+          for(const c of w.crates)if(c.hp>0&&c.kind!=='anchor'&&!c.falling&&c.heldBy===null&&distance(a,c)<1.3&&Math.abs(c.y-a.y)<1.3)breakCrate(w,c,2);
+        }else a.phase='cheer';
+      }
+      if(a.t>=a.dur){emit(w,'assistLeave',{id:a.id,role:a.role,x:a.x,y:a.y+.5,z:a.z});w.assists.splice(i,1);}
     }
   }
   const wind=stageOf(w.stage).waveKind==='sandstorm'&&w.waveTime>0?w.waveDir*3.6:0;
