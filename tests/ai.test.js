@@ -4,7 +4,9 @@ import {createWorld,step} from '../arena-core.js';
 function setup(){const w=createWorld();w.crates=[];w.nextCannonTick=1e8;w.nextWaveTick=1e8;Object.assign(w.fighters[0],{x:-10,z:5});Object.assign(w.fighters[1],{x:4,z:5});return w;}
 test('AI pursues nearby useful loot instead of only chasing the player',()=>{
   const w=setup(),p=w.fighters[1];w.pickups=[{type:'bomb',x:7,z:5,life:10}];step(w,{});assert.ok(p.vx>0);
-  for(let i=0;i<90;i++)step(w,{});assert.equal(p.item,'bomb');
+  // Once in range the CPU may throw immediately. Check possession at pickup.
+  for(let i=0;i<90&&!p.item;i++)step(w,{});
+  assert.equal(p.item,'bomb');assert.equal(w.pickups.length,0);
 });
 test('AI does not chase meat at full health, but seeks it when hurt',()=>{
   for(const hp of [100,30]){const w=setup(),p=w.fighters[1];p.hp=hp;w.pickups=[{type:'meat',x:7,z:5,life:10}];step(w,{});assert.equal(p.vx>0,hp===30);}

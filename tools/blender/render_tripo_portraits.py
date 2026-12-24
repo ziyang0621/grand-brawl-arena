@@ -20,6 +20,13 @@ FRAMING = {
 }
 OUT = ROOT / 'models/portraits'
 OUT.mkdir(exist_ok=True)
+MOODS = {
+    'hurt': ('EyesHurt', 'MouthShout'),
+    'fierce': ('BrowAngry', 'MouthGrit'),
+    'happy': ('EyesClosed', 'MouthGrin', 'Blush'),
+    'sweat': ('BrowSad', 'MouthFrown', 'Tear'),
+}
+expressions = '--expressions' in sys.argv
 for cid, (dz, size, az) in FRAMING.items():
     bpy.ops.wm.open_mainfile(filepath=str(ROOT / f'models/tripo-{cid}-animated.blend'))
     sc = bpy.context.scene
@@ -51,6 +58,13 @@ for cid, (dz, size, az) in FRAMING.items():
     sc.render.film_transparent = True
     sc.render.image_settings.color_mode = 'RGBA'
     sc.render.resolution_x = sc.render.resolution_y = 512
-    sc.render.filepath = str(OUT / f'tripo-{cid}.png')
-    bpy.ops.render.render(write_still=True)
-    print('PORTRAIT', cid)
+    for mood, parts in (MOODS if expressions else {'': ()}).items():
+        if expressions:
+            sc.render.resolution_x = sc.render.resolution_y = 256
+            for o in sc.objects:
+                if o.type == 'MESH' and o.name.startswith('Tripo'):
+                    o.hide_render = not any(o.name.startswith('Tripo' + p) for p in parts)
+        suffix = '-' + mood if mood else ''
+        sc.render.filepath = str(OUT / f'tripo-{cid}{suffix}.png')
+        bpy.ops.render.render(write_still=True)
+        print('PORTRAIT', cid, mood)

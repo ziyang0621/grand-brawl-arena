@@ -19,13 +19,18 @@ ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pending.has(d.id)){pending.
 const send=(method,params={})=>new Promise(r=>{const i=++id;pending.set(i,r);ws.send(JSON.stringify({id:i,method,params}));});
 await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:+w,height:+h,deviceScaleFactor:1,mobile:+w<700});
-await send('Page.navigate',{url});for(let i=0;i<150;i++){await sleep(200);const r=await send('Runtime.evaluate',{expression:'typeof __brawl',returnByValue:true});if(r.result?.result?.value==='object')break;}await sleep(1500);
+await send('Page.navigate',{url});for(let i=0;i<150;i++){await sleep(200);const r=await send('Runtime.evaluate',{expression:url.includes('glb-study.html')?'typeof __glb':'typeof __brawl',returnByValue:true});if(r.result?.result?.value==='object')break;}await sleep(1500);
 for(const s of steps){
   if(s.wait)await sleep(s.wait);
-  if(s.eval){const r=await send('Runtime.evaluate',{expression:'(async()=>{'+s.eval+'})()',awaitPromise:true,returnByValue:true});const v=r.result?.result?.value;if(r.result?.exceptionDetails)logs.push('EVAL ERROR: '+JSON.stringify(r.result.exceptionDetails).slice(0,500));else if(v!==undefined)console.log('=>',JSON.stringify(v).slice(0,1200));}
+  if(s.eval){const r=await send('Runtime.evaluate',{expression:'(async()=>{'+s.eval+'})()',awaitPromise:true,returnByValue:true});const v=r.result?.result?.value;if(r.result?.exceptionDetails)logs.push('EVAL ERROR: '+JSON.stringify(r.result.exceptionDetails).slice(0,500));else if(s.portraits){
+      const files=Object.entries(v);
+      if(files.length!==30||files.some(([key,data])=>!/^tripo-[a-z]+(?:-(?:hurt|happy|sweat|fierce))?$/.test(key)||!data.startsWith('iVBORw0KGgo')))throw Error('Invalid portrait set');
+      for(const [key,data] of files)writeFileSync(join(prefix,key+'.png'),Buffer.from(data,'base64'));
+      console.log('Rendered',files.length,'portraits');
+    }else if(v!==undefined)console.log('=>',JSON.stringify(v).slice(0,1200));}
   if(s.shot){const params={format:'jpeg',quality:85};
     if(s.at){const rr=await send('Runtime.evaluate',{expression:s.at,returnByValue:true});const [x,y,cw,ch]=rr.result.result.value;params.clip={x:Math.max(0,x),y:Math.max(0,y),width:cw,height:ch,scale:s.scale||2};}
     const r=await send('Page.captureScreenshot',params);writeFileSync(`${prefix}-${s.shot}.jpg`,Buffer.from(r.result.data,'base64'));console.log('saved',`${prefix}-${s.shot}.jpg`);}
 }
 if(logs.length)console.log(logs.join('\n'));
-ws.close();chrome.kill();process.exit(0);
+ws.close();chrome.kill();process.exit(logs.length?1:0);

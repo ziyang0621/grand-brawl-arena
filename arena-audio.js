@@ -1,4 +1,4 @@
-// Procedural sound: every effect and the per-stage music is synthesised with Web Audio, so there are no audio files.
+// Web Audio effects, menu and fallback loops. The original battle score is rendered by tools/render-tide.mjs.
 // Render-only: nothing here touches the simulation.
 const MIDI=n=>440*Math.pow(2,(n-69)/12);
 
@@ -46,7 +46,25 @@ export function createAudio(){
     f.type=type;f.Q.value=q;f.frequency.setValueAtTime(f0,s);if(f1)f.frequency.exponentialRampToValueAtTime(Math.max(30,f1),s+dur);
     g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(vol,s+.003);g.gain.exponentialRampToValueAtTime(.0008,s+dur);src.connect(f);f.connect(g);g.connect(dest);src.start(s);src.stop(s+dur+.02);
   }
+  // Two horns with a short scoop into each note. The upper voice opens
+  // up on accented notes and the lower voice anchors the last chord.
+  function fanfare(bus,notes,spacing){
+    const start=T();
+    notes.forEach(([top,bottom],i)=>{
+      const t=start+i*spacing,len=i===notes.length-1?.65:spacing*.94;
+      for(const [pitch,amp] of [[top,.123],[bottom,.095]]){
+        const f=MIDI(pitch);
+        osc('triangle',f*.98,f,len,amp,bus,t);
+        osc('sawtooth',f*.994,f,len,.033,bus,t,.013);
+        osc('sine',f*2,f*2,len*.57,.045,bus,t,.008);
+      }
+    });
+  }
   const SFX={
+    sail(d){fanfare(d,[[62,50],[69,54],[74,57]],.135);},
+    clearLeg(d){fanfare(d,[[69,62],[71,62],[73,64],[74,66]],.15);},
+    legend(d){fanfare(d,[[62,50],[66,54],[69,57],[74,62],[78,69],[76,64],[81,69],[86,78]],.155);},
+    boss(d){fanfare(d,[[57,45],[58,46],[57,45],[50,38]],.21);},
     // level 0 light, 1 medium, 2 heavy; pitch rises a little along a combo so strings of hits sound like they build
     hit(d,o){const l=o.level??0,c=Math.min(6,o.combo||0),k=1+c*.04;
       hiss('highpass',2500,1200,.05+l*.02,.5,d);hiss('lowpass',1400,200,.09+l*.06,.6+l*.1,d);
@@ -105,6 +123,9 @@ export function createAudio(){
     stickyStick(d){osc('sine',240,720,.09,.35,d);osc('square',1320,1760,.08,.14,d,T(),.07);},
     stickyBeep(d,o){const f=980+(o.k||0)*880;osc('square',f,f*1.04,.055,.11,d);},
     chestOpen(d){[0,4,7,12,16,19].forEach((n,i)=>osc('triangle',MIDI(74+n),null,.18,.18,d,T(),i*.045));[12,19,24].forEach((n,i)=>osc('sine',MIDI(84+n),null,.12,.11,d,T(),.08+i*.06));},
+    clash(d){for(const f of [523,784,1047,1568])osc('triangle',f,f,.34,.13,d);hiss('highpass',5200,2300,.15,.24,d);},
+    awaken(d){[294,370,440,587].forEach((f,i)=>osc('triangle',f,f,.36,.21,d,T(),i*.052));},
+    finish(d){[587,440,294,147].forEach((f,i)=>osc('triangle',f,f,.68,.22,d,T(),i*.078));},
     tick(d){osc('square',1000,1000,.03,.07,d);},
     ui(d){osc('triangle',660,880,.08,.12,d);}
   };
@@ -115,12 +136,14 @@ export function createAudio(){
     SFX[name](d,o);
   }
   // ---- music ----
-  function note(type,n,t,len,vol){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=MIDI(n);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+len);o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+len+.02);}
+  // Isolate queued menu / fallback notes from the recorded battle theme.
+  let synthBus=null;
+  function note(type,n,t,len,vol){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=MIDI(n);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0008,t+len);o.connect(g);g.connect(synthBus);o.start(t);o.stop(t+len+.02);}
   function drum(kind,t,vol=1){
-    const mk=(type,f,len,v,q)=>{const s=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;s.loop=true;b.type=type;b.frequency.value=f;if(q)b.Q.value=q;g.gain.setValueAtTime(v*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(b);b.connect(g);g.connect(musicBus);s.start(t);s.stop(t+len+.02);};
-    if(kind==='k'){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(40,t+.13);g.gain.setValueAtTime(.9*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.17);o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+.2);}
+    const mk=(type,f,len,v,q)=>{const s=ctx.createBufferSource(),b=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=noise;s.loop=true;b.type=type;b.frequency.value=f;if(q)b.Q.value=q;g.gain.setValueAtTime(v*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(b);b.connect(g);g.connect(synthBus);s.start(t);s.stop(t+len+.02);};
+    if(kind==='k'){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(40,t+.13);g.gain.setValueAtTime(.9*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.17);o.connect(g);g.connect(synthBus);o.start(t);o.stop(t+.2);}
     else if(kind==='s')mk('bandpass',1800,.1,.6,1.2);else if(kind==='h')mk('highpass',7000,.03,.28);
-    else if(kind==='D'){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(200,t);o.frequency.exponentialRampToValueAtTime(90,t+.12);g.gain.setValueAtTime(.7*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+.2);}
+    else if(kind==='D'){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(200,t);o.frequency.exponentialRampToValueAtTime(90,t+.12);g.gain.setValueAtTime(.7*vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g);g.connect(synthBus);o.start(t);o.stop(t+.2);}
     else if(kind==='t')mk('bandpass',2400,.05,.4,3);
   }
   const PATTERNS={kshs:'k.h.s.h.k.h.s.hk',dum:'D..t.tD.t.D.t.t.',soft:'k.......h.......'};
@@ -129,10 +152,17 @@ export function createAudio(){
   function schedule(){
     if(!song||!ctx)return;
     const sixteenth=60/(song.bpm*(1+.18*tension))/4;
+    if(nextTime<T()-.35)nextTime=T();
     while(nextTime<T()+.35){
       const i=step%32,degree=song.scale,root=song.root,lift=Math.floor(step/32)%4===2?2:0;
       const b=song.bass[i];if(b!=null)note('triangle',root-12+degree[(b+(lift&&b%2===0?lift:0))%degree.length],nextTime,sixteenth*3.2,.55);
       const m=song.mel[i];if(m!=null){const len=song.mel.slice(i+1,i+4).findIndex(x=>x!=null);note(song.lead,root+12+degree[(m+lift)%degree.length],nextTime,sixteenth*(len<0?3:len+1)*.9,song.lead==='sine'?.5:.16);}
+      if(m!=null&&i%2===0){
+        const pitch=root+12+degree[(m+lift)%degree.length];
+        note('triangle',pitch-7,nextTime+.009,sixteenth*2.5,.105);
+        if(i%8===0)note('sawtooth',pitch-12,nextTime,sixteenth*1.8,.045);
+      }
+      if(step%64>=60)drum(step%64<62?'D':'s',nextTime,.32+(step%4)*.13);
       if(tension>.25&&i%2===1&&songId!=='menu')note('square',root+24+degree[(i*3+lift)%degree.length],nextTime,sixteenth*1.4,.05+.07*tension);
       if(tension>.5&&i%4===0)drum('k',nextTime,.5*tension);
       const pat=PATTERNS[song.drums]||'';const ch=pat[i%pat.length];if(ch&&ch!=='.')drum(ch==='k'&&song.drums==='dum'?'D':ch,nextTime,song.drums==='soft'?.5:1);
@@ -140,15 +170,53 @@ export function createAudio(){
       nextTime+=sixteenth;step++;
     }
   }
-  function music(id){
-    if(id===songId)return;songId=id;clearInterval(timer);timer=null;
-    if(!ctx)return;
-    song=id?SONGS[id]:null;if(!song)return;
+  let score=null,loading=null,track=null;
+  function stopSynth(){
+    clearInterval(timer);timer=null;
+    const old=synthBus;synthBus=null;
+    if(old){
+      old.gain.setTargetAtTime(0,T(),.012);
+      setTimeout(()=>old.disconnect(),100);
+    }
+  }
+  function startSynth(){
+    if(!song||track||synthBus)return;
+    synthBus=ctx.createGain();synthBus.connect(musicBus);
     nextTime=T()+.1;step=0;timer=setInterval(schedule,90);schedule();
   }
-  function setTension(v){tension=Math.max(0,Math.min(1,v));}
+  function startScore(){
+    if(!songId||songId==='menu'||track)return;
+    stopSynth();
+    track=ctx.createBufferSource();track.buffer=score;track.loop=true;
+    track.playbackRate.value=1+.045*tension;
+    track.connect(musicBus);track.start();
+  }
+  function music(id){
+    if(id===songId)return;
+    const keepScore=track&&id&&id!=='menu';
+    songId=id;stopSynth();
+    if(keepScore)return;
+    if(!ctx)return;
+    if(track){track.stop();track.disconnect();track=null;}
+    song=id?SONGS[id]||SONGS.port:null;if(!song)return;
+    if(id!=='menu'){
+      if(score){startScore();return;}
+      // Avoid a burst of fallback music while the battle theme decodes.
+      timer=setTimeout(startSynth,900);
+      if(!loading)loading=fetch(new URL('./full-sail.mp3',import.meta.url))
+        .then(r=>{if(!r.ok)throw Error('BGM '+r.status);return r.arrayBuffer();})
+        .then(data=>ctx.decodeAudioData(data))
+        .then(buffer=>{score=buffer;startScore();})
+        .catch(err=>{loading=null;console.warn('Using stage music',err);});
+    }else startSynth();
+  }
+  function setTension(v){
+    const next=Math.max(0,Math.min(1,v));
+    if(track&&Math.abs(next-tension)>.001)track.playbackRate.setTargetAtTime(1+.045*next,T(),.55);
+    tension=next;
+  }
   function setMuted(v){muted=!!v;try{localStorage.setItem('gb-muted',muted?'1':'0');}catch{}if(master)master.gain.setTargetAtTime(muted?0:.8,T(),.03);}
   // Short dip in the music so a K.O. or a big special cuts through.
   function dip(sec=.8){if(!musicBus)return;const t=T();musicBus.gain.cancelScheduledValues(t);musicBus.gain.setTargetAtTime(.05,t,.03);musicBus.gain.setTargetAtTime(.22,t+sec,.25);}
-  return {unlock,play,music,setMuted,setTension,dip,get muted(){return muted;},get ready(){return !!ctx;}};
+  return {unlock,play,music,setMuted,setTension,dip,get muted(){return muted;},get ready(){return !!ctx;},get scorePlaying(){return !!track;}};
 }

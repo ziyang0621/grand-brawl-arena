@@ -2,20 +2,21 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=38">
+<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=47">
 </head>
 <body>
 <main id="arena" aria-label="海贼大乱斗 3D 竞技场"></main>
 <div id="flash" aria-hidden="true"></div>
+<div id="impactEdge" aria-hidden="true"></div>
 <div id="speedlines" aria-hidden="true"></div>
 <div id="alerts" aria-hidden="true"></div>
 <div id="bubbles" aria-hidden="true"></div>
 <div id="letterbox" aria-hidden="true"><i></i><i></i></div>
-<div id="cinedim" aria-hidden="true"></div>
-<div id="splash" aria-hidden="true"><div class="rays"></div><img id="splashArt" alt=""><div class="txt"><small id="splashLv"></small><b id="splashName"></b></div></div>
+<div id="cinedim" aria-hidden="true"><b id="cineChain"></b></div>
+<div id="splash" aria-hidden="true"><div class="rays"></div><img id="splashArt" alt=""><div class="foe"><span><img id="splashRival" alt=""></span></div><strong id="splashTag"></strong><div class="txt"><small id="splashLv"></small><b id="splashName"></b></div></div>
 <header>
-<a class="brand" href="index.html">GRAND BRAWL <small>海贼大乱斗 · v20</small></a>
-<div class="actions"><button id="glbButton">角色模型：Blender</button><button id="muteButton">声音：开</button><button id="menuButton">角色选择</button><button id="restart">重新开局</button></div>
+<a class="brand" href="index.html">GRAND BRAWL <small>海贼大乱斗 · v123</small></a>
+<div class="actions"><button id="guideTouch" aria-controls="controlHelp" aria-haspopup="dialog">全部按键</button><button id="glbButton">角色模型：Blender</button><button id="muteButton">声音：开</button><button id="menuButton">角色选择</button><button id="restart">重新开局</button></div>
 </header>
 <section class="hud" aria-label="对战状态">
 <div class="side p1">
@@ -23,7 +24,7 @@
   <div class="bar-block">
     <div class="plate"><b id="p1Name">红帆</b><span id="p1Tag">1P</span></div>
     <div class="hp" role="meter" aria-label="1P 体力" id="playerHP"><i class="lag" id="p1Lag"></i><i class="fill" id="p1Fill"></i></div>
-    <div class="under"><span class="wins" id="p1Wins"></span><p id="playerInfo">100</p></div>
+    <div class="under"><div class="gauge p1"><b id="p1Lv">1</b><div class="cells" id="p1Gauge"><i></i><i></i><i></i></div><span>SPECIAL</span></div><span class="wins" id="p1Wins"></span><p id="playerInfo">100</p></div>
     <small class="status-badge" id="playerStatus" hidden></small>
   </div>
 </div>
@@ -33,25 +34,24 @@
   <div class="bar-block">
     <div class="plate"><b id="p2Name">蓝潮</b><span id="p2Tag">CPU</span></div>
     <div class="hp" role="meter" aria-label="2P 体力" id="rivalHP"><i class="lag" id="p2Lag"></i><i class="fill" id="p2Fill"></i></div>
-    <div class="under"><span class="wins" id="p2Wins"></span><p id="rivalInfo">100</p></div>
+    <div class="under"><div class="gauge p2"><span>SPECIAL</span><div class="cells" id="p2Gauge"><i></i><i></i><i></i></div><b id="p2Lv">1</b></div><span class="wins" id="p2Wins"></span><p id="rivalInfo">100</p></div>
     <small class="status-badge" id="rivalStatus" hidden></small>
   </div>
 </div>
 </section>
-<section class="gauges" aria-label="必杀槽">
-<div class="gauge p1"><b id="p1Lv">1</b><div class="cells" id="p1Gauge"><i></i><i></i><i></i></div><span>SPECIAL</span></div>
-<div class="gauge p2"><span>SPECIAL</span><div class="cells" id="p2Gauge"><i></i><i></i><i></i></div><b id="p2Lv">1</b></div>
-</section>
+
+<div id="clashMeter" hidden><strong>CLASH!!</strong><div><i></i></div><span></span></div>
 <div id="callout" role="status"></div><div id="banner" aria-live="polite"></div>
 <div class="combo p1" id="combo0" aria-hidden="true"><b>0</b><span>HITS!</span></div><div class="combo p2" id="combo1" aria-hidden="true"><b>0</b><span>HITS!</span></div>
 <section id="brawlHud" aria-label="四人乱斗状态" hidden></section>
 <section id="vs" aria-hidden="true"><div class="vs-side p1"><div class="vs-poster" id="vsCard1"><span class="poster-top">WANTED</span><div class="poster-photo"><img id="vsP1" alt=""></div><small id="vsTitle1"></small><b id="vsName1"></b><em class="poster-bounty" id="vsBounty1"></em></div></div><strong>VS</strong><div class="vs-side p2"><div class="vs-poster" id="vsCard2"><span class="poster-top">WANTED</span><div class="poster-photo"><img id="vsP2" alt=""></div><small id="vsTitle2"></small><b id="vsName2"></b><em class="poster-bounty" id="vsBounty2"></em></div></div><p id="vsStage"></p></section>
-<div id="cutin" aria-hidden="true"><div class="band"><img id="cutinPortrait" alt=""><div><small id="cutinLevel">LV 1</small><b id="cutinName"></b></div></div></div>
+<div id="powerHint" hidden></div>
+<div id="cutin" aria-hidden="true"><div class="band"><img id="cutinPortrait" alt=""><img id="cutinMate" hidden alt=""><div><small id="cutinLevel">LV 1</small><b id="cutinName"></b></div></div></div>
 <div id="loading" role="status">正在装载港湾…</div>
 <section id="select" aria-label="角色与场地选择">
   <div class="select-inner">
-    <h1 class="logo">GRAND BRAWL<small>海贼大乱斗 · 港湾悬赏榜</small></h1>
-    <div class="pick-row"><h2><span class="chip p1">1P</span>选择角色</h2><div class="roster" id="p1Roster"></div></div>
+    <div class="select-title"><h1 class="logo">GRAND BRAWL<small>海贼大乱斗 · 港湾悬赏榜</small></h1><button class="guide-open" aria-controls="controlHelp" aria-haspopup="dialog" aria-keyshortcuts="H">全部按键<kbd>H</kbd></button></div>
+    <div class="pick-row"><h2><span class="chip p1">1P</span>选择角色 <a id="inspectFighter" class="link" href="glb-study.html?m=tripo-pirate&zoom=1" target="_blank" rel="noopener">查看 3D 角色 ↗</a></h2><div class="roster" id="p1Roster"></div></div>
     <div class="pick-row"><h2><span class="chip p2">2P</span>对手角色 <button id="randomRival" class="link">随机</button></h2><div class="roster" id="p2Roster"></div></div>
     <div class="pick-row extra" hidden><h2><span class="chip p3">3P</span>队友 / 对手 <small class="rowhint" id="p3Hint"></small></h2><div class="roster" id="p3Roster"></div></div>
     <div class="pick-row extra" hidden><h2><span class="chip p4">4P</span>对手 <small class="rowhint" id="p4Hint"></small></h2><div class="roster" id="p4Roster"></div></div>
@@ -60,24 +60,55 @@
     <section class="network" aria-label="3D 联机房间">
       <strong id="netStatus">单人练习</strong><button id="host3d">创建房间</button><input id="room3d" maxlength="4" placeholder="房间码" aria-label="四位房间码"><button id="join3d">加入房间</button><button id="leave3d" class="hide">退出房间</button><span id="room3dLabel"></span>
     </section>
-    <button id="startMatch" class="start">开始对战 ▶</button>
-    <p class="select-hint">← → 切换 1P 角色 · ↑ ↓ 切换场地 · Enter 开始</p>
+    <div class="departure"><button id="startMatch" class="start">开始对战 ▶</button><button id="openTour" class="start">悬赏闯关 ⚓</button><button id="itemPractice" class="start" aria-keyshortcuts="P" title="静止对手 · 必杀冷却结束自动回满三格气">满气练习模式</button></div>
+    <p class="select-hint">← → 切换 1P 角色 · ↑ ↓ 切换场地 · Enter 开始 · P 满气练习</p>
   </div>
 </section>
 <footer>
 <div class="skills"><button id="jumpButton"><b>SPACE</b><span>二段跳</span></button><button id="attackButton"><b>J</b><span id="attackLabel">三段连击 / 移动技</span></button><button id="heavyButton"><b>U</b><span>重击 / W+U 上挑</span></button><button id="grabButton"><b>I</b><span>抓人 / 举箱</span></button><button id="bombButton"><b>K</b><span id="bombLabel">先打碎箱子</span></button><button id="skillButton"><b>L</b><span id="skillLabel">一级必杀</span></button></div>
 <p class="quick-controls">WASD 移动 · 双击方向奔跑 · R 防御 · Shift 闪避 · <output id="movement">地面</output></p>
-<div class="utility-controls"><button id="aimButton">Q · 朝向辅助：开</button><details id="controlHelp"><summary>操作与道具说明</summary><div class="help-content">
-<h2>战斗手册</h2><p>查看说明不会暂停联机对战。</p>
+<div class="utility-controls"><button class="guide-open" aria-controls="controlHelp" aria-haspopup="dialog" aria-keyshortcuts="H">全部按键<kbd>H</kbd></button><button id="keyToggle" aria-expanded="false">快捷栏</button><button id="aimButton">Q · 朝向辅助：开</button></div>
+</footer>
+<dialog id="controlHelp" aria-labelledby="guideTitle">
+  <div class="guide-head">
+    <h2 id="guideTitle">全部按键</h2>
+    <span id="guideState"></span>
+    <button id="guideClose" aria-label="关闭操作说明" autofocus>×</button>
+  </div>
+  <nav class="guide-nav" aria-label="操作说明">
+    <button data-guide="keyboard">键盘</button>
+    <button data-guide="touch">触屏</button>
+    <button data-guide="pad">手柄</button>
+    <button data-guide="manual">战斗手册</button>
+  </nav>
+  <div class="guide-scroll" tabindex="0" aria-label="操作列表">
+    <div id="moveList">
+      <div class="ultimate">
+        <strong>终极奥义 <small>消耗 3 格气</small></strong>
+        <span class="keyboard">按住 <kbd>R</kbd> 再按 <kbd>L</kbd></span>
+        <span class="pad-input">按住 <kbd>L1 / LB</kbd> 再按 <kbd>R2 / RT</kbd></span>
+        <span class="touch-input">按住 <kbd>防</kbd> 再点 <kbd>技</kbd></span>
+      </div>
+      <div id="moveGroups"></div>
+    </div>
+    <div class="help-content" hidden>
+<h3>满气练习模式</h3><p>选人页点「满气练习模式」或按 P，手柄按 △ / Y。开局三格气，按住 R 再按 L 试放终极奥义。必杀冷却结束自动回满气，战斗不限时。左边有辣肉，下方有弹簧靴，右边是红眼箱。点「重新开局」复位。</p>
+<h3>悬赏闯关</h3><p>选人后点「悬赏闯关」。每过一关自动保存，回到选人页选同一角色就能继续。第三关限时 30 秒，打碎木桶和金箱赚赏金。最终战先赢两局，结算时点「领取悬赏令」保存图片。</p>
+<h3>场边与搭档</h3>
+<p><b>护栏</b> 首次重撞开裂，第二次撞断。之后再被打出缺口会摔下场，按空格尝试救回。</p>
+<p><b>辣肉</b> 自动喷火冲刺 2.5 秒，方向键或摇杆控制转弯。<b>弹簧靴</b> 10 秒内跳得更高，落地震开敌人。两者都不占手。晃动的红眼宝箱藏着弹簧拳，按 I 举起，朝敌人按 J 扔出。</p>
+<p><b>支援哨</b> 在选人时指定搭档，捡到哨子后按 K 呼叫。<b>2v2 合体奥义</b> 和队友各有两格气，站稳并靠近，见到合体提示后按 L。双方各消耗两格，蓄力时任何一方受击都会打断。Shift＋L 和 R＋L 保留个人必杀。</p>
 <h3>角色</h3>
-<p><b>红帆</b>：移动＋J 冲刺斩，旋风斩可打空中；<b>U 鹰眼斩</b>先向前一斩，再有一道像鲨鱼鳍一样的红色剑风贴着地面飞向前方约 8 个身位，又窄又快，穿透路上所有人，横向躲开或跳起来都能避开，会在地上留下红色斩痕。<b>蓝潮</b>：移动＋J 盾冲破防；<b>U 盾牌回旋</b>（带不带方向都一样）把盾牌近距离回旋着扔出再收回，去和回都能打中；扔出期间没有盾。<b>铁拳</b>：移动＋J 突进拳，近身连打与抓投伤害更高；<b>U 橡皮火箭拳</b>手臂笔直拉长，打中正前方稍远一点的对手。<b>火哨</b>：移动＋J 远程射击，U 枪托近身猛击击退很远。<b>灶火</b>：<b>U 旋风腿</b>像街霸的旋风腿：离地飞转三圈、向前冲，连踢 4 下（前三下轻、最后一下重，把人踢飞），四面八方都能踢到，起脚时还会甩出一道腿风。<b>云雀</b>：<b>U 雷球</b>射出慢速电球，命中后对手减速。</p>
+<p><b>红帆</b>：移动＋J 冲刺斩，旋风斩可打空中；<b>U 鹰眼斩</b>先向前一斩，再有一道像鲨鱼鳍一样的红色剑风贴着地面飞向前方约 8 个身位，又窄又快，穿透路上所有人，横向躲开或跳起来都能避开，会在地上留下红色斩痕。<b>蓝潮</b>：移动＋J 盾冲破防；<b>U 盾牌回旋</b>（带不带方向都一样）把盾牌近距离回旋着扔出再收回，去和回都能打中；扔出期间没有盾。<b>铁拳</b>：移动＋J 突进拳，近身连打与抓投伤害更高；<b>U 橡皮火箭拳</b>手臂笔直拉长，打中正前方稍远一点的对手。<b>火哨</b>：移动＋J 向前突进，U 远程重弹。<b>灶火</b>：<b>U 旋风腿</b>像街霸的旋风腿：离地飞转三圈、向前冲，连踢 4 下（前三下轻、最后一下重，把人踢飞），四面八方都能踢到，起脚时还会甩出一道腿风。<b>云雀</b>：<b>U 雷球</b>射出慢速电球，命中后对手减速。</p>
 <h3>连招与抓投</h3>
+<p><b>拼刀</b> 双方正面对攻会弹开。单挑时两记近战重招相撞，1.15 秒内连按 J（触屏点「攻」）争胜。平手双方弹开。</p>
+<p><b>一闪</b> 在正面近战命中前按 R，精准格挡后 0.45 秒内按 J 击退或 U 挑飞。<b>热血觉醒</b> 体力降至 35 或以下时站稳自动触发。也可先按住 R 再按 Shift（触屏按住防再点闪），花一格气提前震开近身对手。两种方式共用每回合一次的机会，持续 8 秒。移动加快 15%，J 命中可接 U 或 L，每次重击可硬扛一次普通轻击，仍会扣血。</p>
 <p><b>三连击也各有特点</b>：铁拳出拳最快；蓝潮最慢但第三击是盾击，能破防；灶火的踢击会带着他向前；火哨第三击贴身重击推得最远；云雀第三击带电，对手会减速。CPU 对手也会按各自的距离打：火哨、云雀拉开距离用远程 U，其他人在 J 和 U 的间距里用 U 试探。</p>
 <p><b>J</b> 是近身攻击，<b>U</b> 比 J 远：红帆、蓝潮、铁拳只远一点点，灶火更远，火哨和云雀是远程弹。所有角色的 <b>移动＋J</b> 都是向前冲的近身攻击，没有远程普通攻击。连按 <b>J</b> 接三段连击。<b>U</b> 重击，<b>W＋U</b> 上挑把对手打上天：立刻跳起连按 <b>J</b> 空中追击，第三下空中攻击把对手砸地反弹。双击方向键奔跑，奔跑中的移动技突进更远。空中 U 下砸。<b>I</b> 抓人或举箱；抓住后 <b>J</b> 前投、<b>U</b> 高投；被抓后连按 <b>J/U/I</b> 挣脱。每个角色的抓投不同：<b>铁拳</b>抱摔最痛；<b>灶火</b>腿长抓得最远；<b>火哨</b>松手时近身开一枪，把人扔得最远；<b>蓝潮</b>松手时盾牌撞飞对手；<b>云雀</b>电击，对手被扔出后减速；<b>红帆</b>标准擒抱。</p>
 <h3>连招与场地联动</h3>
 <p><b>铁拳 U</b> 把对手拉到身前并挑起，可接空中 J；<b>云雀</b>的雷球和第三击让对手“触电”，下一击伤害 +25%；<b>蓝潮</b>的盾牌飞回来时会把对手拖向自己；<b>火哨</b>的重弹让对手踉跄；<b>红帆</b>的飞斩让对手减速。冰面上触电会整个人冻住，温泉里触电会额外受伤，沙暴会把所有飞行的招式吹向下风。</p>
 <h3>场地的变化与危险</h3>
-<p><b>场地边缘没有墙</b>（后墙除外）：被重击打飞到边缘会掉进海里 / 沙里 / 冰水里，扣 25 体力，然后回到出生点；只有被打飞时才会出界，走路和跳跃停在边上。刚飞出边缘还没沉下去时，按空格可以紧急跳回来一次。流沙里待太久（约 2 秒）会被吞没，快跳出去。</p>
+<p><b>护栏断裂后</b>：被重击打飞到边缘会掉进海里 / 沙里 / 冰水里，扣 25 体力，然后回到出生点；只有被打飞时才会出界，走路和跳跃停在边上。刚飞出边缘还没沉下去时，按空格可以紧急跳回来一次。流沙里待太久（约 2 秒）会被吞没，快跳出去。</p>
 <p>比赛进行中场地会变：港口约 38 秒甲板被炮弹击穿出现海水洞，约 70 秒洞会扩大；沙漠流沙逐渐扩大，中央会塌出新的流沙坑；雪岛冰面会裂出冰窟窿。变化前几秒会有闪烁的预警，洞里的东西会掉下去，掉进洞也算落水。</p>
 <p>每个场地还有一只大家共同的敌人：港口的<b>海怪触手</b>、沙漠的<b>沙虫</b>、雪岛的<b>雪怪巨拳</b>，每隔十几秒会先画一个红圈预警，再砸下来，伤害并把人往外打飞。场边观众偶尔会扔来补给箱。</p>
 <p>场地专属道具：港口的<b>船锚</b>（举起走得很慢，砸出去伤害极大，打不碎）；沙漠木桶 / 宝箱里会掉<b>流沙瓶</b>（扔出去在落点开一个 7 秒的流沙坑）；雪岛会掉<b>雪球</b>（K 键扔出去，越滚越大，越大越痛）。</p>
@@ -86,14 +117,31 @@
 <h3>防御与受身</h3>
 <p class="hint">R 防正面近战；侧后方会正常受伤。松开 R 转身再挡，U 重击可正面破防。</p>
 <p class="hint">落地受身：被击飞下降时，落地前按方向＋空格，翻滚脱身。中毒、感染、冻伤时不可用。</p>
+<h3>连招与场地破坏</h3>
+<p>站稳靠近后，按 <b>J J U</b> 接角色专属收尾，或按 <b>J U J</b> 回身横扫。跳起时尽早按 J J U 能把人砸回地面。原地按住 U，看到蓄满提示后松开破防。受到攻击或格挡反击会中断连招。</p>
+<p>把对手击飞撞向场地后墙，同一区域撞两次会震塌背后的房屋或塔楼。三级奥义命中可以直接震塌一座。建筑每回合复原，碎片不会扣血。</p>
 <h3>必杀与朝向</h3>
-<p><b>必杀命中会播放约 3 秒的专属演出：先是全屏招式特写，场地变暗、聚光灯打在两人身上，最后一击有慢动作和定格</b>（期间战斗暂停，结束时对手多受伤并被打飞）：红帆在对手身边来回六连斩，最后一记红色十字斩；蓝潮跃上半空，带着盾牌砸下，地面冒出冰蓝光柱；铁拳原地打出拳雨，最后一记巨拳；火哨退到远处，炮弹从天而降，最后整片爆炸；灶火绕着对手边转边踢，最后升起火柱；云雀召来雷云，连劈数道闪电，最后一道巨雷。</p>
+<p><b>必杀命中后按等级演出约 0.5、1.5 或 3.5 秒，三级附带全屏特写</b>（期间战斗暂停，结束时对手多受伤并被打飞）：红帆在对手身边来回六连斩，最后一记红色十字斩；蓝潮跃上半空，带着盾牌砸下，地面冒出冰蓝光柱；铁拳原地打出拳雨，最后一记巨拳；火哨退到远处，炮弹从天而降，最后整片爆炸；灶火绕着对手边转边踢，最后升起火柱；云雀召来雷云，连劈数道闪电，最后一道巨雷。</p>
 <p><b>三级奥义命中还会破坏场地</b>：港口甲板、雪岛冰面被劈开一道水缝（掉进去算落水），沙漠地面塌出流沙坑；裂口横在出招方向上，不会开在出招者脚下，12 秒后复原。</p>
-<p>必杀槽满一格可用：<b>L</b> 一级 · <b>Shift＋L</b> 二级 · <b>R＋L</b> 三级奥义。</p>
+<p><b>L</b> 一级消耗 1 格气，<b>Shift＋L</b> 二级消耗 2 格气，<b>R＋L</b> 终极奥义消耗 3 格气。</p>
 <p class="hint">Q 切换朝向辅助。必杀先蓄力，地面圈标示范围：离开范围、闪避或攻击打断。三级必杀破防，蓄力被打断仍消耗能量。</p>
-</div></details></div>
-</footer>
-<dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
-<script type="module" src="arena.js?v=114"></script>
+    </div>
+  </div>
+</dialog>
+<dialog id="chart" aria-labelledby="chartTitle">
+  <div class="chart-top"><h2 id="chartTitle">悬赏航线</h2><b id="chartBounty"></b></div>
+  <canvas id="seaChart" width="1200" height="370" aria-label="五关航线，依次为新星试炼、道具乱战、砸桶抢宝、海上围攻和头号通缉"></canvas>
+  <div class="chart-info"><strong id="legTitle"></strong><b id="legRivals"></b></div>
+  <p id="legRule"></p>
+  <div class="chart-buttons"><button id="chartBack" class="ghost">返回选人</button><button id="sail" autofocus>出航 ▶</button></div>
+</dialog>
+<dialog id="legend" aria-label="通关纪念悬赏令">
+  <canvas id="posterArt" width="900" height="1200" aria-label="个人通关悬赏令"></canvas>
+  <div class="chart-buttons"><button id="legendBack" class="ghost">返回结算</button><a id="savePoster" download="grand-brawl-legend.png" hidden>保存 PNG</a></div>
+</dialog>
+<div id="tourScore" hidden></div>
+<dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><canvas id="replayScreen" width="480" height="270" aria-label="终结慢镜" hidden></canvas><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="replay" hidden>终结回放</button><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
+<div id="netHold" role="status" hidden><strong id="netHoldTitle"></strong><span id="netHoldText"></span><button id="netHoldLeave">不等了，退出对局</button></div>
+<script type="module" src="arena.js?v=124"></script>
 </body>
 </html>

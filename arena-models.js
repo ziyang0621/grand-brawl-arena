@@ -385,7 +385,7 @@ export function buildFighter(charId,slot,parent,teamColor=null){
 }
 export function disposeFighter(m){
   m.root.parent?.remove(m.root);if(m.guard)disposeGuard(m.guard);
-  m.face?.dispose?.();
+  m.face?.dispose?.();m.glb?.disposePortrait?.();
   for(const limb of [...m.arms,...m.legs])limb.costumeSurface?.skeleton.dispose();
   m.root.traverse(o=>{if(o.isMesh&&!o.userData.ink)o.geometry.dispose();for(const material of Array.isArray(o.material)?o.material:[o.material])if(material&&!material.isMeshToonMaterial&&material.side!==THREE.BackSide){material.map?.dispose();material.dispose();}});
 }

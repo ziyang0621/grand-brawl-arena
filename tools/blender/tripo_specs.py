@@ -17,7 +17,8 @@ SPECS = {
         'stretch': True,           # the heavy is a rubber rocket punch: the right arm grows (bone scale) as it strikes
         'face': {'centre': (.002, .2663), 'look': (400, 450), 'skin': [(330, 520), (470, 520)],
                  'eyes': {1: (488, 440, 130, 118), -1: (318, 440, 130, 118)}, 'brows': {1: (497, 348, 190, 64), -1: (292, 348, 190, 64)}, 'mouth': (400, 552, 260, 100)},
-        'sway': {'hair_start': .75, 'hair_full': 1.25}      # a big skull with tall spikes: the default 1.3 x radius would miss them,
+        'sway': {'hair_start': .75, 'hair_full': 1.25, 'short_hem': True,
+                 'cloth_start': .96, 'cloth_full': 1.6}
     },
     'guardian': {
         'source': 'models/tripo-roster/guardian/rig-mixamo/tripo-out/*/model.glb',

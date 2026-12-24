@@ -1,5 +1,7 @@
 // Themed arenas. Decks and terrain zones come from STAGES in arena-roster.js, the same
 // data the simulation collides with, so what you see is what you stand on.
+import {RAILS} from './arena-core.js';
+import {floorPainting,stern,facade,seaside,palaceMural} from './arena-paint.js';
 import {addCrowd} from './arena-crew.js';
 import * as THREE from './vendor/three.module.js';
 import {stageOf,laddersOf,ventState} from './arena-roster.js';
@@ -35,6 +37,8 @@ function toonWater(g,anim,{deep,shallow,foam,fog,speed=1,lines=.85,edge=true,rip
         if(edge>.5){vec2 q=abs(vW.xz)-vec2(18.2,11.0);float d=length(max(q,0.))+min(max(q.x,q.y),0.);
           float ring=smoothstep(.0,.25,d)*(1.-smoothstep(.7,1.5,d));float pulse=.5+.5*sin(d*4.-time*2.2);
           col=mix(col,foam,ring*(.45+.4*pulse));float band2=smoothstep(2.4,2.6,d)*(1.-smoothstep(2.6,2.9,d))*(.5+.5*sin(time*1.4-d));col=mix(col,foam,band2*.6);}
+        float glint=sin(3.2*vW.x+t+sin(vW.z*4.))+sin(15.*vW.z+t*1.8);
+        col=mix(col,foam,(1.-ripple)*.84*smoothstep(1.81,1.97,glint));
         float dist=length(vW.xz-cameraPosition.xz);col=mix(col,fogColor,smoothstep(60.,170.,dist));
         gl_FragColor=vec4(col,1.);}`});
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(240,240),m);sea.rotation.x=-Math.PI/2;sea.position.y=-1.45;sea.receiveShadow=false;sea.userData.noInk=true;g.add(sea);
@@ -82,8 +86,8 @@ const DECKS={
   ship(d,t,deck){
     box(deck.w,deck.top,deck.d,'#7a4a2a',d,0,deck.top/2,0);
     for(let i=0;i<Math.round(deck.w/1.2);i++){const p=box(1.14,.06,deck.d-.1,i%2?'#a8763f':'#9c6c38',d,-deck.w/2+.6+i*1.2,deck.top+.005,0);p.userData.noInk=true;}
-    trim(d,deck.w,deck.d,deck.top+.1,'#f0c040',.1);
-    for(let i=0;i<Math.round(deck.w/2);i++)box(.9,.5,.06,'#5a3622',d,-deck.w/2+1+i*2,deck.top*.6,deck.d/2+.02).userData.noInk=true;
+    stern(d,deck);
+    box(deck.w,.11,.13,'#e8af55',d,0,deck.top,deck.d/2);
     for(let x=-deck.w/2+.4;x<=deck.w/2-.3;x+=1.6)cylinder(.07,.07,.9,'#5a3622',d,x,deck.top+.5,-deck.d/2+.15,6);
     box(deck.w,.1,.1,'#5a3622',d,0,deck.top+.95,-deck.d/2+.15);
     const helm=new THREE.Group();helm.position.set(-5,deck.top+.95,-.2);d.add(helm);
@@ -169,11 +173,7 @@ function classicFloor(g,t){
 // Ship: dark hull, caulked planks, solid bulwark, a row of cannons on each flank (36 x 21.6 spacious deck).
 function shipFloor(g,t,anim){
   box(36,1.4,21.6,'#4b2f1e',g,0,-.72,0).userData.noInk=true;
-  for(let i=0;i<48;i++){const plank=box(.72,.12,21.4,i%2?'#b57d47':'#a86f3d',g,-17.62+i*.75,.01,0);plank.userData.noInk=true;}
-  for(let i=0;i<48;i+=1){const seam=box(.03,.02,21.4,'#3c2415',g,-17.62+i*.75+.37,.075,0);seam.userData.noInk=true;seam.castShadow=false;}
-  for(let x=-15.6;x<=15.6;x+=2.6)box(.05,.02,21.2,'#3c2415',g,x,.08,0).userData.noInk=true;
-  for(const z of [-10.75,10.75]){box(36.2,.9,.32,'#6b4128',g,0,.45,z);box(36.4,.14,.5,'#f0c040',g,0,.95,z).userData.noInk=true;}
-  for(const x of [-17.95,17.95]){box(.32,.9,21.6,'#6b4128',g,x,.45,0);box(.5,.14,21.8,'#f0c040',g,x,.95,0).userData.noInk=true;}
+  for(const z of [-10.75]){box(36.2,.9,.32,'#6b4128',g,0,.45,z);box(36.4,.14,.5,'#f0c040',g,0,.95,z).userData.noInk=true;}
   // cannons on both flanks, muzzles facing the deck
   for(const side of [-1,1])for(const z of [-4.2,1.2,6.6]){
     const c=new THREE.Group();c.position.set(side*17.2,.6,z);c.rotation.y=side>0?-Math.PI/2:Math.PI/2;g.add(c);
@@ -188,13 +188,10 @@ function shipFloor(g,t,anim){
 // Ziggurat court: checkered sandstone, a raised parapet with fire bowls at the corners (36 x 21.6).
 function stoneFloor(g,t,anim){
   box(36,1.2,21.6,'#b98a4e',g,0,-.62,0).userData.noInk=true;
-  for(let ix=0;ix<18;ix++)for(let iz=0;iz<11;iz++){const tile=box(1.96,.1,1.94,(ix+iz)%2?'#ecd09a':'#e0bf84',g,-17+ix*2,.01,-9.8+iz*1.96);tile.userData.noInk=true;tile.castShadow=false;}
-  const mosaic=new THREE.Mesh(new THREE.RingGeometry(2.4,2.8,40),new THREE.MeshBasicMaterial({color:'#a9793a'}));mosaic.rotation.x=-Math.PI/2;mosaic.position.set(0,.09,3.8);g.add(mosaic);
-  const star=new THREE.Mesh(new THREE.RingGeometry(0,1.6,8),new THREE.MeshBasicMaterial({color:'#c9964f'}));star.rotation.x=-Math.PI/2;star.position.set(0,.085,3.8);g.add(star);
-  for(const z of [-10.75,10.75])box(36.2,.7,.5,'#d8b878',g,0,.35,z);
-  for(const x of [-17.95,17.95])box(.5,.7,21.6,'#d8b878',g,x,.35,0);
+
+  for(const z of [-10.75])box(36.2,.7,.5,'#d8b878',g,0,.35,z);
   const flames=[];
-  for(const x of [-17.95,-9,0,9,17.95])for(const z of [-10.75,10.75]){box(.8,1.2,.8,'#c9a566',g,x,.6,z);}
+  for(const x of [-17.95,-9,0,9,17.95])for(const z of (Math.abs(x)>17?[-10.75,10.75]:[-10.75])){box(.8,1.2,.8,'#c9a566',g,x,.6,z);}
   for(const [x,z] of [[-17.6,-10.4],[17.6,-10.4],[-17.6,10.4],[17.6,10.4]]){
     cylinder(.55,.3,.5,'#6a4a2a',g,x,1.45,z,10);
     const fl=new THREE.Mesh(new THREE.ConeGeometry(.38,.9,8),new THREE.MeshBasicMaterial({color:'#ff9a2a',transparent:true,opacity:.9}));fl.position.set(x,2.15,z);g.add(fl);
@@ -205,17 +202,15 @@ function stoneFloor(g,t,anim){
 // Snow island: white ground, ice patches under the zones, soft banks and a stake fence at the back (36 x 21.6).
 function snowFloor(g,t,anim){
   box(36,1.1,21.6,'#dfe9f5',g,0,-.57,0).userData.noInk=true;
-  const ground=box(36,.12,21.6,'#f6fbff',g,0,.0,0);ground.userData.noInk=true;
-  for(let i=0;i<30;i++){const x=Math.sin(i*5.3)*16.2,z=Math.cos(i*3.1)*9.2;const patch=box(1.4+(i%3)*.5,.02,.8+(i%2)*.5,'#e2edf9',g,x,.075,z);patch.rotation.y=i;patch.userData.noInk=true;patch.castShadow=false;}
-  for(let i=0;i<6;i++){const crack=box(2.4,.015,.05,'#a7c3df',g,-11+i*4.6,.08,-1.5+((i*7)%5)*1.7);crack.rotation.y=.6+i*.5;crack.userData.noInk=true;crack.castShadow=false;}
-  for(let x=-17.5;x<=17.5;x+=1.6){const bank=sphere(.9+((x*7)%3+3)%3*.15,'#ffffff',g,x,.15,11,10);bank.scale.set(1.2,.55,.9);bank.castShadow=false;const back=sphere(.9,'#f4f9ff',g,x+.6,.15,-11,10);bank.scale.set(1.2,.55,.9);back.scale.set(1.2,.6,.9);}
-  for(const x of [-17.95,17.95])for(let z=-9.6;z<=9.6;z+=1.9){const bank=sphere(.85,'#ffffff',g,x,.15,z,10);bank.scale.set(.9,.55,1.2);}
+
+  for(let x=-17.5;x<=17.5;x+=1.6){const back=sphere(.9,'#f4f9ff',g,x+.6,.15,-11,10);back.scale.set(1.2,.6,.9);}
   for(let x=-16.5;x<=16.5;x+=3){cylinder(.09,.11,1.2,'#6c4b3a',g,x,.7,-10.7,6);cone(.13,.25,'#f6fbff',g,x,1.4,-10.7,6);}
   box(34,.09,.09,'#6c4b3a',g,0,1.05,-10.7);box(34,.09,.09,'#6c4b3a',g,0,.65,-10.7);
 }
 function arenaFloor(g,t,layout,anim){
   const look=layout.look;
   if(look==='ship')shipFloor(g,t,anim);else if(look==='stone')stoneFloor(g,t,anim);else if(look==='snow')snowFloor(g,t,anim);else classicFloor(g,t);
+  if(look!=='classic')floorPainting(g,look,layout);
   buildDecks(g,t,layout);
 }
 
@@ -300,45 +295,75 @@ function terrain(g,layout,anim){
   return {springs,pits};
 }
 
+// The pivot is at ground level. Use the authoritative tick so spectators
+// joining mid-collapse see the same silhouette as the host.
+function landmark(parent,list,x,z){
+  const pivot=new THREE.Group(),content=new THREE.Group();
+  pivot.position.set(x,0,z);content.position.set(-x,0,-z);
+  parent.add(pivot);pivot.add(content);
+  const cracks=new THREE.Group();pivot.add(cracks);
+  for(let i=0;i<5;i++){
+    const c=box(.095,.61,.045,'#452f37',cracks,(i%2)*.12,.45+i*.49,z===0?1.51:1.35);
+    c.rotation.z=(i%2?1:-1)*.53;
+  }
+  const rubble=new THREE.Group();parent.add(rubble);rubble.position.set(x,0,z);
+  for(let i=0;i<9;i++){
+    const chip=box(.7+(i%4)*.23,.58+(i%3)*.28,.75,i%2?'#795043':'#d09c66',rubble,(i%5-2)*.85,.2+Math.floor(i/5)*.42,.3+Math.sin(i)*.8);
+    chip.rotation.set(Math.sin(i)*.58,i,.36*Math.cos(i*3));
+  }
+  list.push((walls,tick)=>{
+    const wall=walls?.find(w=>w.x===x);
+    const t=wall?.brokenAt==null?0:Math.min(1,Math.max(0,(tick-wall.brokenAt)/96));
+    cracks.visible=wall?.hp===1;
+    pivot.rotation.z=(x<0?-1:1)*(t*t*.37+(cracks.visible?.045:0));
+    pivot.position.y=-t*t*(z===0?10:5);
+    pivot.scale.y=1-.62*t*t;
+    pivot.visible=t<1;rubble.visible=t>.18;rubble.scale.y=Math.min(1,t*2);
+  });
+  return content;
+}
 const DRESSING={
-  port(g,t,anim){
+  port(g,t,anim,landmarks){
     toonWater(g,anim,{deep:'#2596cc',shallow:'#48c0e8',foam:'#f4fdff',fog:t.fog,speed:.8,lines:.6});sunGlow(g,anim,{color:'#fff0b8',shafts:.11});
     for(const [x,w,h,c] of [[-11,5.2,3.9,'#f4e3b0'],[-3.8,4.6,5.2,'#e8866a'],[3.8,5.2,3.5,'#f6d08a'],[11,4,4.6,'#9fd0b8']]){
-      box(w,h,2.6,c,g,x,h/2,-13);const roof=cone(w*.78,1.8,'#d24c3c',g,x,h+.7,-13,4);roof.rotation.y=Math.PI/4;roof.scale.z=.8;
-      for(const off of [-.9,.9]){box(.7,1,.08,'#2f5a7a',g,x+off,h*.58,-11.66);box(.9,.1,.12,'#fff3d0',g,x+off,h*.58-.55,-11.62);}
+      const house=landmark(g,landmarks,x,-13);
+      box(w,h,2.6,c,house,x,h/2,-13);const roof=cone(w*.78,1.8,'#d24c3c',house,x,h+.7,-13,4);roof.rotation.y=Math.PI/4;roof.scale.z=.8;
+      facade(house,w,h,x,false);
     }
     const windmill=new THREE.Group();windmill.position.set(-16,0,-14.5);g.add(windmill);cylinder(.9,1.3,7,'#f7ecd6',windmill,0,3.5,0,10);cone(1.2,1.4,'#d24c3c',windmill,0,7.6,0,10);
     const blades=new THREE.Group();blades.position.set(0,6.4,1.15);windmill.add(blades);for(let i=0;i<4;i++){const b=box(.5,3.6,.08,'#fff8ea',blades,0,1.8,0);b.position.set(Math.sin(i*Math.PI/2)*1.8,Math.cos(i*Math.PI/2)*1.8,0);b.rotation.z=-i*Math.PI/2;}
     anim.push(time=>blades.rotation.z=time*.8);
     const ship=new THREE.Group();ship.position.set(19,-1.3,-22);ship.rotation.y=-.4;g.add(ship);
     const hull=box(9,2,3,'#7a4a2c',ship,0,1,0);hull.scale.y=1;box(9.4,.3,3.2,'#f0c040',ship,0,2,0);cylinder(.18,.22,9,'#6a4028',ship,0,6,0,8);
-    const sail=box(5,4,.1,'#fbf6e6',ship,0,6,.1);const flag=box(1.2,.7,.05,'#1d1f26',ship,0,10.4,0);
-    anim.push(time=>{ship.position.y=-1.3+Math.sin(time*.9)*.18;ship.rotation.z=Math.sin(time*.7)*.03;sail.scale.x=1+Math.sin(time*1.4)*.03;flag.rotation.y=Math.sin(time*3)*.3;});
-    palm(g,-15.5,-6.5);palm(g,15.8,-7.8);palm(g,16.2,7.5);
-    const sign=label('WINDMILL PORT','#fff2b8',46);sign.position.set(0,4.2,-11.2);sign.scale.set(5.2,1.3,1);sign.material.depthTest=true;sign.renderOrder=0;g.add(sign);
+    seaside(g,anim,ship);const flag=box(1.2,.7,.05,'#1d1f26',ship,0,10.4,0);
+    anim.push(time=>{ship.position.y=-1.3+Math.sin(time*.9)*.18;ship.rotation.z=Math.sin(time*.7)*.03;flag.rotation.y=Math.sin(time*3)*.3;});
+    palm(g,-15.5,-6.5);palm(g,15.8,-7.8);
+
   },
-  desert(g,t,anim){
+  desert(g,t,anim,landmarks){
     toonWater(g,anim,{deep:'#e6bb76',shallow:'#f0cc8c',foam:'#f8e6bc',fog:t.fog,speed:.25,lines:.3,edge:false,ripple:true});sunGlow(g,anim,{color:'#ffe6a0',shafts:.13});
     for(let i=0;i<14;i++){const a=i/14*Math.PI*2,r=38+(i%3)*8,dune=sphere(6+(i%4)*2,i%2?'#e9c07c':'#dcae68',g,Math.cos(a)*r,-2.5,Math.sin(a)*r-6,12);dune.scale.y=.35;dune.userData.noInk=true;}
     const palace=new THREE.Group();palace.position.set(0,0,-15);g.add(palace);
-    box(16,5,3,'#f1d49a',palace,0,2.5,0);for(const x of [-6,-2,2,6])box(1.2,1.6,.1,'#7a4a2c',palace,x,1.6,1.55);
-    for(const [x,h] of [[-8.5,8],[8.5,8],[0,9.5]]){cylinder(1.3,1.5,h,'#f6ddb0',palace,x,h/2,0,12);const dome=sphere(1.6,'#e7a33c',palace,x,h+.4,0,16);dome.scale.y=1.1;cone(.25,1,'#f0c040',palace,x,h+2.1,0,8);}
+    box(16,5,3,'#f1d49a',palace,0,2.5,0);palaceMural(palace);
+    const towers=new Map();
+    for(const [x,h] of [[-8.5,8],[8.5,8],[0,9.5]]){const tower=landmark(palace,landmarks,x,0);towers.set(x,tower);cylinder(1.3,1.5,h,'#f6ddb0',tower,x,h/2,0,12);const dome=sphere(1.6,'#e7a33c',tower,x,h+.4,0,16);dome.scale.y=1.1;cone(.25,1,'#f0c040',tower,x,h+2.1,0,8);}
     for(let i=0;i<9;i++)box(1,.7,1,'#f1d49a',palace,-8+i*2,5.35,0);
     for(const x of [-15.8,15.8]){box(2.4,3,2.4,'#e9c890',g,x,1.5,-11.5);box(2.8,.35,2.8,'#c9964f',g,x,3.1,-11.5);}
-    palm(g,-15.5,-7.2,5.5);palm(g,15.5,-6.5,5);palm(g,-16.4,7.4,4.5);palm(g,16.4,6.8,5.5);
-    const flags=[];for(const x of [-8.5,8.5]){const f=box(1.4,.8,.05,'#c93a3a',palace,x+.7,11,0);flags.push(f);}
+    palm(g,-15.5,-7.2,5.5);palm(g,15.5,-6.5,5);
+    const flags=[];for(const x of [-8.5,8.5]){const f=box(1.4,.8,.05,'#c93a3a',towers.get(x),x+.7,11,0);flags.push(f);}
     anim.push(time=>flags.forEach((f,i)=>f.rotation.y=Math.sin(time*3+i)*.35));
-    const sign=label('SAND KINGDOM','#fff2b8',46);sign.position.set(0,6.4,-13.1);sign.scale.set(5.2,1.3,1);sign.material.depthTest=true;sign.renderOrder=0;g.add(sign);
+
   },
-  snow(g,t,anim){
+  snow(g,t,anim,landmarks){
     toonWater(g,anim,{deep:'#3a72b4',shallow:'#5f9bd8',foam:'#eaf5ff',fog:t.fog,speed:.5,lines:.55});sunGlow(g,anim,{color:'#e8f2ff',shafts:.07});
     for(let i=0;i<10;i++){const a=i/10*Math.PI*2,berg=cone(3+(i%3),5+(i%4)*2,'#eef6ff',g,Math.cos(a)*44,-1,Math.sin(a)*38-4,6);berg.rotation.y=i;}
     for(let i=0;i<3;i++){const R=10+i*3,H=18+i*4,h=6+i,x=-24+i*24,z=-42-i*3;cone(R,H,'#9fb3cf',g,x,-1,z,8).userData.noInk=true;cone(R*h/H*1.06,h,'#ffffff',g,x,-1+H/2-h/2+.05,z,8).userData.noInk=true;}
     for(const [x,w,h,c] of [[-10,4.6,3.4,'#b85c4c'],[-3,4.8,4.2,'#5c7fb0'],[4.5,5,3.2,'#c99a5a'],[11.5,3.8,3.8,'#7aa07a']]){
-      box(w,h,2.6,c,g,x,h/2,-13);const roof=cone(w*.8,1.9,'#f7fbff',g,x,h+.75,-13,4);roof.rotation.y=Math.PI/4;roof.scale.z=.8;
-      box(.9,1,.08,'#ffe79a',g,x,h*.55,-11.66);
+      const house=landmark(g,landmarks,x,-13);
+      box(w,h,2.6,c,house,x,h/2,-13);const roof=cone(w*.8,1.9,'#f7fbff',house,x,h+.75,-13,4);roof.rotation.y=Math.PI/4;roof.scale.z=.8;
+      facade(house,w,h,x,true);
     }
-    pine(g,-15.5,-7,1.2);pine(g,15.5,-7.5,1.3);pine(g,-16,7,1);pine(g,16.2,6.5,1.1);pine(g,-19,-1,1.4);pine(g,19.5,1,1.3);
+    pine(g,-15.5,-7,1.2);pine(g,15.5,-7.5,1.3);pine(g,-19,-1,1.4);pine(g,19.5,1,1.3);
     // A pink tree gives the snow island a landmark silhouette.
     const trunk=cylinder(.35,.5,4,'#5a3a2a',g,-7,2,-16,8);trunk.rotation.z=.08;for(const [x,y,z,r] of [[-7,5,-16,2],[-8.4,4.4,-15.6,1.4],[-5.7,4.5,-16.2,1.5],[-7.2,6,-16.4,1.3]])sphere(r,'#f59ac0',g,x,y,z,12);
     const flakes=new THREE.BufferGeometry(),count=500,pos=new Float32Array(count*3);
@@ -346,19 +371,56 @@ const DRESSING={
     flakes.setAttribute('position',new THREE.BufferAttribute(pos,3));
     const snow=new THREE.Points(flakes,new THREE.PointsMaterial({color:'#ffffff',size:.14,transparent:true,opacity:.9,depthWrite:false}));g.add(snow);
     anim.push((time,dt)=>{const a=flakes.attributes.position.array;for(let i=0;i<count;i++){a[i*3+1]-=dt*(1.2+(i%5)*.2);a[i*3]+=Math.sin(time+i)*dt*.3;if(a[i*3+1]<0)a[i*3+1]=18;}flakes.attributes.position.needsUpdate=true;});
-    const sign=label('BLOSSOM SNOW ISLE','#fff2b8',42);sign.position.set(0,4.1,-11.2);sign.scale.set(5.6,1.3,1);sign.material.depthTest=true;sign.renderOrder=0;g.add(sign);
+
   },
 };
 
+// Local X follows a rail. The split runs over the cap so it reads
+// from the camera side even when the fighter covers the front face.
+function buildRails(g,stageId){
+  const [wood,cap,band]=stageId==='desert'?['#d59247','#ffdf96','#288380']:
+    stageId==='snow'?['#72b6ec','#f4fcff','#375184']:['#83462a','#fac04d','#433446'];
+  const parts=RAILS.map(({x,z,side,length})=>{
+    const section=new THREE.Group(),cracks=new THREE.Group();
+    section.position.set(x,0,z);section.rotation.y=side*Math.PI/2;
+    section.add(cracks);g.add(section);
+    box(length-.07,.69,.35,wood,section,0,.42,0);
+    box(length-.04,.14,.49,cap,section,0,.84,0);
+    box(length-.04,.08,.39,band,section,0,.24,0);
+    for(const u of [-.47,0,.47]){
+      box(.27,.96,.47,band,section,u*length,.5,0);
+      box(.38,.12,.56,cap,section,u*length,1.02,0);
+    }
+    for(const s of [-1,1]){
+      const x=s*length*.23;
+      box(.56,.04,.55,'#451728',cracks,x,.93,0).rotation.y=s*.53;
+      for(const d of [-1,1])for(let i=0;i<3;i++){
+        const mark=box(.12,.41,.08,'#451728',cracks,x+d*s*.13,.77-.245*i,d*.205);
+        mark.rotation.z=(i%2?-.84:.84)*s;mark.userData.noInk=true;
+      }
+    }
+    cracks.visible=false;
+    return {section,cracks};
+  });
+  return rails=>parts.forEach(({section,cracks},i)=>{
+    const hp=rails?.[i]?.hp??2;
+    section.visible=hp>0;cracks.visible=hp===1;
+    section.rotation.z=hp===1?.019:0;
+  });
+}
 export function buildStage(stageId){
   const t=THEMES[stageId]||THEMES.port,layout=stageOf(stageId),g=new THREE.Group(),anim=[];
   g.add(skyDome(t));
   const clouds=[];for(let i=0;i<9;i++)clouds.push(puffCloud(g,-60+i*15,14+(i%3)*4,-55-(i%2)*10,1.2+(i%3)*.5));
   anim.push((time,dt)=>clouds.forEach((c,i)=>{c.position.x+=dt*(.4+(i%3)*.15);if(c.position.x>70)c.position.x=-70;}));
   arenaFloor(g,t,layout,anim);
+  const syncRails=layout.edge?buildRails(g,stageId):null;
   const {springs,pits}=terrain(g,layout,anim);
   const dynZones=new Map();   // zones that appear during a match (holes, trap pits, new pits), by id
-  (DRESSING[stageId]||DRESSING.port)(g,t,anim);
+  const landmarks=[];
+  (DRESSING[stageId]||DRESSING.port)(g,t,anim,landmarks);
+  const syncWalls=(walls,tick)=>landmarks.forEach(fn=>fn(walls,tick));
+  syncWalls([],0);
   const crowd=addCrowd(g,stageId,anim);
   const ventFx=buildVents(g,layout);
   ink(g,.07,'#1a1d24',.25);
@@ -371,17 +433,18 @@ export function buildStage(stageId){
       if(base){base.pit.scale.setScalar(z.r/base.r0);continue;}
       let d=dynZones.get(z.id);
       if(!d){
-        const grp=z.kind==='water'?makeHole(g,z,t,anim):z.kind==='quicksand'?makePit(g,z,anim):null;
+        const loops=[];
+        const grp=z.kind==='water'?makeHole(g,z,t,loops):z.kind==='quicksand'?makePit(g,z,loops):null;
         if(!grp)continue;
-        d={grp,r0:z.r,w0:z.w,d0:z.d};dynZones.set(z.id,d);ink(grp,.05,'#1a1d24',.25);d.born=performance.now();
+        d={grp,loops,r0:z.r,w0:z.w,d0:z.d};dynZones.set(z.id,d);ink(grp,.05,'#1a1d24',.25);
       }
-      const pop=Math.min(1,(performance.now()-d.born)/350),e=1-Math.pow(1-pop,3);
-      if(z.kind==='water'){d.grp.scale.set(z.w/d.w0*e,1,z.d/d.d0*e);}
-      else d.grp.scale.setScalar(z.r/(d.r0||z.r)*e);
+      // The collision zone is live immediately, including for a late snapshot.
+      if(z.kind==='water'){d.grp.scale.set(z.w/d.w0,1,z.d/d.d0);}
+      else d.grp.scale.setScalar(z.r/(d.r0||z.r));
     }
-    for(const [id,d] of dynZones)if(!live.has(id)){g.remove(d.grp);d.grp.traverse(o=>{if(o.isMesh){if(!o.userData.ink)o.geometry.dispose();}});dynZones.delete(id);}
+    for(const [id,d] of dynZones)if(!live.has(id)){g.remove(d.grp);d.grp.traverse(o=>{if(o.isMesh){if(!o.userData.ink){o.geometry.dispose();if(!isSharedMaterial(o.material))o.material.dispose();}}});dynZones.delete(id);}
   }
-  return {group:g,theme:t,ventFx,crowd,syncZones,update(time,dt){for(const f of anim)f(time,dt);},bounce(x,z){const s=springs.find(s=>Math.hypot(s.x-x,s.z-z)<1.6);if(s)s.squash=1;}};
+  return {group:g,theme:t,ventFx,crowd,syncWalls,syncRails,syncZones,update(time,dt){for(const f of anim)f(time,dt);for(const d of dynZones.values())for(const f of d.loops)f(time,dt);},bounce(x,z){const s=springs.find(s=>Math.hypot(s.x-x,s.z-z)<1.6);if(s)s.squash=1;}};
 }
 export function disposeStage(stage){
   stage.group.parent?.remove(stage.group);

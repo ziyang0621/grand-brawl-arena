@@ -1,8 +1,116 @@
 # 接手说明（给其他 AI / 开发者）
 
-最后更新：2026-11-17 · 分支 `touch-controls` · 测试 329 项全过
+## 从这里开始 · v124 · 2026-12-23
 
-这份文件只写**现在的状态**和**接手要知道的事**。历史开发日志在 `PROGRESS.md`（875 行，按时间追加，越往下越新），模块表和操作说明在 `README.md`，Blender 重建流程在 `tools/blender/README.md`。三者有冲突时，以本文件和 `git log` 为准。
+**工作目录是 `~/grand-brawl-arena`。** 请留意 `~/Documents/New project 2` 下的同名副本。先在 Home 目录确认工作树和版本。
+
+```sh
+cd ~/grand-brawl-arena
+git status -sb
+git log -1 --oneline
+node --test tests/full-practice.test.js
+```
+
+v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
+
+### 启动和复验
+
+1. 在本机打开 [选人页](http://127.0.0.1:4192/three-preview.html?tripo=1&v=123)。服务未运行时在项目目录执行 `PORT=4192 npm start`。直接运行 `npm start` 使用 4173。端口变化会影响浏览器里的航线存档。回环地址仅供本机使用。
+2. 开启三命模式，选角色和地图，点击「满气练习模式」或按 P。也可用 [原练习链接](http://127.0.0.1:4192/three-preview.html?tripo=1&v=122&practice=items) 检查兼容性。查询参数 `v` 不会切换源码版本，实际入口由 `three-preview.html` 加载。
+3. 确认左侧三格气、右侧静止对手。按住 R 再按 L 应能直接打出三级奥义。移动到远处打空一次，观察冷却结束后气槽回满。重新开局应复位双方和道具。回到角色选择后再开始普通对战，应恢复之前选择的三命模式，开局一格气。
+4. 运行 `npm test` 做全量回归。v123 已在 Chrome 检查上述入口、重开和退出，并用 844×390 触屏模拟检查旧链接与「防」+「技」提示。六人三图共 18 种开场命中组合由 Node 模拟测试覆盖。实体设备和跨设备联机仍待验收。
+
+### 修改满气练习前先看
+
+- `three-preview.html` 的 `#itemPractice`、选人页 P、手柄 △ / Y 和 `?practice=items` 调用同一入口。保留旧 ID 和 URL，普通静止练习仍独立存在。
+- `arena.js` 的 `itemPractice` 暂存进入前的训练、三命和组队设置。`reset()` 重建世界后调用 `prepareFullPractice()`，`showSelect()` 先清空暂存再恢复。检查 `roundLabel`、`powerHint` 和触屏技能提示是否一致。
+- `arena-core.js` 的 `prepareFullPractice()` 布置两个角色、支援哨、辣肉、弹簧靴和红眼箱。`step()` 仅为满气单人练习中的存活玩家补气，保留技能冷却和觉醒次数限制。回归用例在 [tests/full-practice.test.js](tests/full-practice.test.js)。
+
+[开发进度](PROGRESS.md) 汇总各版本。[操作说明](README.md) 供试玩和查键。[模型重建](tools/blender/README.md) 记录导出流程。[路线图](PS2_ROADMAP.md) 以 v114 为基线，判断功能是否完成时优先看当前代码和下方更新记录。
+
+## v115–124 更新记录（新到旧）
+
+### v124 联机断线重连
+
+- **原来的问题**。任何一方掉线，对局立即作废。PeerJS 的信令连接一报错就关房间，即使双方直连正常。用双窗口在 v123 上复现过：访客被踢回单人，房主留在冻结画面。
+- **现在的行为**。掉线后双方冻结对局并显示倒计时，座位保留 45 秒。访客自动重拨，重连后停约 1.6 秒再继续，血量、回合、时间不变。访客刷新页面或页面被手机回收，也会自动回到原对局。点退出会通知对方，对方不用等。超时或放弃等待回选人页，房主的房间码仍可用。**房主刷新或关闭页面仍会丢失对局**，因为世界状态只在房主内存里。
+- **规则**在 arena-session.js，均为传入时间的纯逻辑：LinkHold（等待、准备、过期）、LinkWatch（8 秒没消息算掉线，自身卡顿过则先宽限）、admitGuest（谁能入座）、readTicket（座位凭证）、retryDelay。
+- **接线**在 arena.js：bindHostConnection / guestDropped / guestLeft 是房主侧，dialHost / receiveState / hostLost / resumeSeat 是访客侧。linkTick 每秒用定时器运行，负责 ping、判断掉线、重新登记房间码和过期处理。不要挪进 frame()，后台页面没有动画帧。凭证存在 sessionStorage 的 gb-seat，按标签页隔离。
+- 新消息为 ping、bye，hello 增加 resume，welcome 增加 key，state 增加 hold。双方需刷新到同一版本。
+- **验证**。npm test 402 项通过，tests/session.test.js 新增 6 项。`node tools/net-check.mjs http://127.0.0.1:4192 [截图前缀]` 用两个无头 Chrome 窗口和真实 PeerJS 实连，13 项通过，需要外网。两个窗口共用软件 GPU，持续绘制会互相拖慢，所以脚本只在截图时绘制。**仍未在两台实体设备、不同网络上测过**。没有配置 TURN 服务器，对称 NAT（部分手机流量、公司网络）下可能一开始就连不上，重连解决不了这种情况。
+
+### v123 满气练习模式
+
+- 在选人页点击「满气练习模式」、按 P 或手柄 △ / Y。旧链接 `three-preview.html?tripo=1&v=123&practice=items` 走同一入口。arena.js 的 itemPractice 暂存原模式，重新开局会再次布置练习场，返回角色选择时恢复原设置。
+- arena-core.js 的 prepareFullPractice 设置静止对手、双方距离、练习道具和玩家初始气量。step 在必杀冷却结束后回满玩家气量，只对单人满气练习生效。按住 R 再按 L 可直接测试终极奥义。
+- tests/full-practice.test.js 覆盖六人三图开场奥义、打空回气和其他模式隔离。全部 396 项测试通过。Chrome 验证了选人页按钮、P 键、开场奥义、重开及恢复三命模式。
+
+### v122 第四批 1、2、3、4、9
+
+- 在 Home 项目运行 `npm start`。入口 `three-preview.html?tripo=1&v=122`，加 `&practice=items` 进入三格气道具练习。原来的选人、航线存档和 PeerJS 房间流程保留。联机双方要刷新到同一版本。
+- **手柄**。arena-session.js 的 readPad 处理标准映射、径向死区、按钮边沿和组合键。arena.js 的 pollPad 每帧读取一只手柄，串接选人、手册、对战、结算。震动为可选能力。按 H 或手柄分享键打开「全部按键」。模拟摇杆通过 serialInput 发送，房主从 action 消息识别蓄力按下、松开和取消。
+- **连招**。arena-core.js 的 battleInput / performRoute / routeContact 共用原有 hit 判定。对手受击、浮空和格挡仍由房主模拟。J J U 依次为红帆挑飞、蓝潮破防盾击、铁拳砸地、火哨近身爆破、灶火升龙踢、云雀触电。J U J 回身横扫，奔跑时 U 突击，起跳后尽早点 J J U 把对手砸回地面。原地 U 按满 0.55 秒松开破防，1.5 秒自动释放。方向上 + U、空中 U、举物高投和精准防御反击保持按下出招。arena-touch.js 的 pointercancel 取消蓄力，长按朝向松手挑衅。
+- **演出和动作**。arena.js 用 COMIC 和 comicBeat 按奥义时间显示双方分镜、打击节奏和终击，HIT 表示演出中的击打次数，沿用原有命中和结尾伤害。arena-tripo.js 的 windedPose 在动画混合后给 Spine_0 叠加喘气前倾，下一帧 releaseLook 恢复原四元数。arena-portrait.js 加入喘气嘴型。25 血及以下待机喘气，受伤先喊后咬牙。T 或 R3 挑衅可被移动、受击或出招取消，冷却 4 秒。挑衅、胜利和新连招沿用现有 GLB 动作，不需要重新导出模型。
+- **破坏**。三个场地的后排建筑与 w.walls 对应。击飞撞后墙两次或三级命中一次会压垮最近的建筑，下一回合复原。arena-stage.js 用 brokenAt 和模拟 tick 推算坍塌进度。背景倒塌不改变后墙碰撞，普通裂痕与碎块仅为视觉反馈。三级奥义可在合适地面留下持续 12 秒的水洞或流沙。动态地形显示与碰撞同步，消失后释放几何体、独立材质和动画回调。
+- 新增 tests/arena-commands.test.js 共 26 项，覆盖六人路线、二号位快照、蓄力、反制、三图重置和模拟手柄。tests/ai.test.js 改在 CPU 拾取的那一帧验证背包，避免已投出炸弹造成随机失败。全套 393 项通过。Chrome 测过六人三级演出、切图、手柄菜单与断连、844×390 触屏模拟。截图放在 artifacts/tripo-review/v122。未用实体手柄、真机触屏或跨设备房间验收。
+
+### v121 悬赏航线、战斗曲与终结回放
+
+- 在 Home 项目运行 `npm start`，已有旧服务需要重启，serve.js 新增 arena-tour.js 和 arena-chart.js。选好 1P 后点「悬赏闯关」，也可以打开 `three-preview.html?tripo=1&v=121&tour=1`，按已选角色进入航线。此模式仅限单机。点击出航时解锁音频。
+- arena-tour.js 管理五关配置、个人累计统计和存档。arena-core.js 中的 tourLeg 从 0 开始。第一关对手会定时留出空当，第二关补箱缩短到 3–4.5 秒，黏着炸弹和支援哨的抽取权重翻倍。第三关单人限时 30 秒，移除危险、对手和障碍，破箱时直接结算，1.1 秒后空投补充。第四关为本机玩家与 CPU 对战另一组 CPU，按队伍判胜。第五关首领每局 120 血，至少两格初始气，三局两胜。
+- arena.js 的 openTour / chartScreen / advanceTour / leaveTour 负责流程。end 事件只结算一次，失败重试保留已得赏金。统计按实际模拟对战时间累加，包含已结算的失败尝试，不计菜单、开场和回合间隔。localStorage 的 gb-voyage-角色ID 保存已过关的进度，通关后写 gb-legend-角色ID 徽章并清除本轮进度。数据按浏览器和来源隔离，换端口不会共享。arena-chart.js 用 Canvas 画航线，结算点「领取悬赏令」再保存 900×1200 PNG，海报不自动上传或存盘。
+- tools/render-tide.mjs 新增低音铜管应答、尾段和声和鼓花。按文件顶部命令重新渲染 full-sail.mp3，保持 64 秒。arena-audio.js 加入出航、首领和通关号角，强化菜单与备用配乐。终结回放在有角色最后一条命剩 45 血及以下时，循环复用 10 张本地画面，最后击倒后续录最多 14 张。按「终结回放」慢放，减弱动态效果、训练、奖励关、超时、平局不录制终结片段。
+- `npm test` 共 367 项通过，含 tests/arena-tour.test.js 的 9 项。另用六人逐关跑 30 场模拟。桌面与 844×390 横屏模拟通过，浏览器测试加速了部分胜负，实测了近战击倒、回放、砸桶计分、重试、续关、徽章和 PNG 生成。截图见 artifacts/tripo-review/v121。未做实体手机与跨设备联机验证。
+
+### v120 全部按键与终极奥义提示
+
+- 选人页和对战页都能点「全部按键」，H 开关，Esc 关闭。触屏默认显示触屏页。战斗手册保留在第三页，原来的「按键提示」改名为「快捷栏」。
+- 操作表由 arena.js 的 moves 和 guidePage 生成，终极奥义单列在 three-preview.html 的 controlHelp 顶部。改动作时同步检查 action、arena-touch.js 和两种输入的说明。三格气且必杀冷却结束时按住防御，画面会同时提示可用的终极奥义和主动觉醒。
+- 进入手册清空按键。单机暂停帧更新，联机仍处理输入同步与快照。单机测试可进 `three-preview.html?tripo=1&v=120&practice=items`，开场三格气。按住 R 再按 L 触发三级，重新开局按住 R 再按 Shift 触发觉醒。
+- `npm test` 358 项通过。Chrome 验证桌面与 844×390 触屏模拟下的操作表和终极奥义，检查单机暂停、关闭后出招和觉醒。未在真机或跨设备房间验证。
+
+### v119 战场互动与逆转机制
+
+- 打开 `three-preview.html?tripo=1&v=119`。加 `&practice=items` 直接进入道具练习。左边辣肉、下方弹簧靴、右边红眼箱，开场有三格气和支援哨。重新开局可复位，点角色选择退出。入口和模式恢复逻辑在 arena.js。
+- arena-core.js 的 manualRush 允许地面受击硬直时解围，先按住 R 再按 Shift，触屏按住防再点闪。消耗一格气，和 35 血或以下的自动觉醒共用 rushUsed，持续 8 秒。倒地、被抓、举物和正在出招时不可手动触发。
+- 三张地图的左右和前沿共七段护栏，强撞两次分别开裂、断开，之后能从缺口击出界。world.rails 由模拟维护并随快照传递，arena-stage.js 的 syncRails 负责外观，每回合重置。测试开放边缘时要先破坏对应护栏。
+- 普通木箱新增 spicyMeat 和 springBoots，自动使用并保留手持物。喷火转向由 steerFlame 控制，arena-portrait.js 找嘴部顶点，arena.js 更新蒙皮世界坐标并绘制火焰。弹簧靴落地触发冲击。随机位置补箱和空投有 10% 概率出现 mimicChest。直接打开反弹，I 举起再 J 投掷可攻击对手，近距离按角色全高检测。
+- 选人时每个席位可选支援哨搭档。联机访客通过 hello 提交 partner，房主校验后创建角色。2v2 仍是单机搭配 CPU。duoPartner 要求同队两人站稳、距离小于 5、高差小于 1.5 且各有两格气，普通 L 触发，蓄力 0.6 秒可被打断。Shift＋L、R＋L 仍为个人技。CPU 不会替真人花气。
+- `npm test` 共 358 项通过，含 tests/arena-party.test.js 的 9 项。Chrome 检查道具、撞栏、选搭档、合体与 844×390 横屏触控布局，截图在 artifacts/tripo-review/v119。未测实体手机和跨设备联机。
+
+### v118 场地、动作、招式、镜头与对战界面
+
+- 在 Home 的 grand-brawl-arena 运行 `npm start`，重启旧服务以载入 serve.js 新增的三个模块。打开 `three-preview.html?tripo=1&v=118`。动作图鉴示例为 `glb-study.html?m=tripo-pirate&clip=attack_c`。
+- arena-paint.js 用固定种子的 CanvasTexture 绘制木纹、罗盘、雪地、砂岩、王宫和木箱。arena-stage.js 负责放置与回收，画面随机数独立于对局。主场地地板和人物接触阴影只做显示，平台碰撞仍由模拟处理。
+- Blender 5.2.2 已重烘六套 .blend 和 12 个 GLB。新动作来自 tools/blender/tripo_combat.py，两个导出脚本共用。driveGlb 用 attackPhase 将命中对齐第 9 帧。J 三段、W＋U 上挑、空中 U 下砸、冲刺松键急停和重受击分别测试。旧模型缺少新动作时保留原路线。arena-core.js 修复了被行尾注释覆盖的上挑和下砸速度设置。tests/juggle.test.js 检查起跳途中按 U 立即转为下降，上挑起手时角色离地。
+- arena-strikes.js 用一张顶点色网格画一次攻击，按攻击剩余时间锁定，防止打击停顿重复触发。arena-framing.js 按纵深、起跳速度、举人高度和视野计算距离。普通命中不晃动镜头。结算可手动回放最终 K.O. 后最多 14 张 480×270 画面，减弱动态效果、超时或平局不录。画面仅存于本页内存，不改联机消息或回合时间。
+- arena.css 和 three-preview.html 更新血条、计时、状态和道具布局。桌面点左下「按键提示」展开。测试为 `node --test tests/*.test.js` 共 349 项通过。Chrome 检查三图、六人、四人乱斗、触控横屏模拟、终结回放和再战，截图在 artifacts/tripo-review/v118（Git 忽略）。未测实体手机与跨设备联机。
+
+### v117 六人造型、表情图鉴与配乐
+
+- 在 Home 下的 grand-brawl-arena 重启 `npm start` 加载新的文件白名单。游戏入口为 `three-preview.html?tripo=1&v=117`。图鉴 `glb-study.html?m=tripo-pirate&zoom=1` 可切换六人、旋转、切换动作与表情、暂停拖动进度。
+- 造型在 Three.js 加载完整和轻量 GLB 后处理。原始 GLB 和 Blender 中看不到这层效果。换模型要在 arena-portrait.js 复核头型、蒙皮区域和脸部定位。几何按绑定姿势调整，描边壳与本体共用轮廓。每个实例单独绘制眉眼口型和视线，避免镜像局串表情。arena-models.js 负责回收贴图。
+- arena-arms.js 按原道具的局部轴向、蒙皮索引和权重重建剑、盾、炮、法杖。改变 Blender 道具基准形状后要复查握点。arena-tripo.js 的 readyPose 调整待机骨骼。arena.js 控制单挑站姿、镜头和受击提亮，Tripo 角色无敌时保持可见。
+- 头像渲染使用当前游戏的模型与着色器。启动本地服务后，在装有 Chrome 的 macOS 上运行 `node tools/render-portraits.mjs 4173`（换成实际端口），生成六张常态和 24 张反应头像。不要用旧 Blender 头像覆盖。
+- 《满帆出击》调整为 40 小节，150 BPM，64 秒。第 17–24 小节由提琴和锡笛接奏。tools/render-tide.mjs 顶部列出生成命令。arena-audio.js 切换时淡出合成声部，战斗曲等候解码超过 900 ms 才启用备用音乐。三场地共享，M 静音。
+- tests/tripo-roster.test.js 新增完整与轻量版的脸部、待机和装备检查。Chrome 实测近身攻击、受击头像和图鉴定格，截图在 artifacts/tripo-review/v117（Git 忽略）。未验证真机性能和两台设备联机。
+
+### v116 交锋、觉醒和战斗配乐
+
+- 运行 `npm start`，打开 `three-preview.html?tripo=1&v=116`。这次增加了音乐文件白名单，旧服务需重启。
+- 正面对攻的判定放在 arena-core.js 的 checkClash，比较首次命中时刻，容差 50 ms。单挑两记近战重招进入 1.15 秒角力，按 J 或触屏「攻」争胜。其余交锋直接弹开。房主同步 clash 对象，客户端复用动作消息。
+- 精准正面格挡后 0.45 秒内 J 击退、U 挑飞。体力 ≤35 且站稳时自动觉醒 8 秒，每回合一次，三命复活不刷新次数。移动提速 15%，J 命中可接 U，接 L 缩短蓄力 0.12 秒，重击能抗一次非致命普通轻击的硬直。
+- 单挑 3 / 5 / 7 连击显示评价。必杀命中演出 0.5 / 1.5 / 3.5 秒，只有三级使用全屏立绘。先结算演出再判胜。击倒类终结技会把败者打飞成星，减弱动态效果模式下关闭飞星与反色。
+- 三张地图共用原创曲《满帆出击》full-sail.mp3，32 小节，150 BPM。生成命令见 tools/render-tide.mjs。arena-audio.js 解码后循环，失败回退到原场地合成曲。M 静音。
+- 修复 CPU 在退不开时不断累积后撤计时的问题。新增 tests/battle-flair.test.js，全量 342 项通过。Chrome 检查了角力条、觉醒、KO 和音频解码。未做两台设备实连或手机性能测试。
+
+### v115 角色与地面反馈
+
+- 在 Home 下的 grand-brawl-arena 运行。重启服务加载新白名单，入口为 `three-preview.html?tripo=1&v=115`。
+- 六人 Blender 走、跑、举物步态调整了摆动脚抬升曲线，保留支撑相和步幅。重新导出六份 .blend 及完整、轻量 GLB。红帆、铁拳的短衣摆权重在 tripo_sway.py 中按腰线和肤色筛选。
+- arena-tripo.js 保留贴图，增加分层明暗、发丝亮部和边缘光。徒手角色复用已绑定摆动着色器的独立材质。云雀的杖身和星头分色提亮。
+- 在根目录执行 `blender -b --factory-startup --python tools/blender/render_tripo_portraits.py -- --expressions` 生成 24 张表情，保留六张常态图。arena-feedback.js 处理头像、受击方向、脚步时机。受击沿击退速度倾斜，击倒仍沿用原有动画。
+- Chrome 截图检查了雪岛、风车港、受伤头像及轻量模型。全量测试最终通过 333 项。heavy-profiles.test.js 的 CPU 重击距离测试曾随机失败，单独重跑也曾复现。未改战斗逻辑，未验证真机、双端联机或连续动画观感。
 
 ---
 
@@ -12,7 +120,7 @@ Three.js 网页 3D 乱斗游戏，玩法和画面向 PS2《One Piece Grand Battl
 
 - 6 个角色：红帆 `swordsman`、铁拳 `brawler`、蓝潮 `guardian`、火哨 `gunner`、灶火 `cook`、云雀 `stormcaller`
 - 3 个场地：风车港 `port`、沙之王都 `desert`、冬樱雪岛 `snow`（另有隐藏的 `classic` 供测试）
-- 模式：单挑（对 CPU 或练习）、三命、四人乱斗、2v2、2 人 P2P 联机（PeerJS，房主权威）
+- 模式：单挑（对 CPU 或练习）、三命、四人乱斗、2v2、悬赏航线、满气练习、跳台练习、2 人 P2P 联机（PeerJS，房主权威）
 - 无依赖，Three.js r180 在 `vendor/`
 
 ## 2. 运行、测试、验证
@@ -23,10 +131,9 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ```
 
 - `serve.js` 只公开白名单文件：**新增 `.js` 模块必须加进白名单**，否则 404。它还把 `/models/tripo-pirate.glb` 映射到 `models/tripo-pirate-animated.glb`。
-- 改了 `arena.js` / `arena.css` 后，把 `three-preview.html` 里的 `arena.js?v=N` 加一（当前 **v114**，`arena.css?v=38`）。
+- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=124` 和 `arena.css?v=47`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
 - URL 加 `?debug` 会暴露 `window.__brawl`（`world`、`models`、`camera`、`renderer`、`selection`、`startMatch()`、`run(秒,fps,是否渲染)`）。
-- 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。在 Claude Code 沙箱里运行它需要关闭沙箱。
-- 只能看静态截图，**看不到连续动作**。凡是"动起来好不好看"的问题，都要请用户在浏览器里确认。
+- 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。静态截图可核对构图和姿态，连续步态、镜头舒适度与输入延迟需要实机试玩。
 
 ## 3. 代码地图（最常改的文件）
 
@@ -36,14 +143,19 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 | `arena-roster.js` | `CHARACTERS`、`STAGES`（平台、梯子、地形、箱子、怪物、场地变化时间表） |
 | `arena.js` | 渲染循环、输入、HUD、镜头、特效；`driveGlb()` 按战斗状态选动画片段和表情；`runCinema()` 是必杀演出 |
 | `arena-glb.js` | GLB 加载、卡通材质、蒙皮描边；`play/set/pose` 三种播放方式（`pose` 是演出用的硬切换） |
-| `arena-tripo.js` | Tripo 角色的校准表 `TRIPO_CHARS`、表情贴片、**头转向对手 `lookAt`/`releaseLook`、头发衣摆摆动 `attachSway`/`updateSway`、眼睛窗口着色器** |
+| `arena-tripo.js` | Tripo 校准表 `TRIPO_CHARS`、待机姿态 `readyPose`、头部转向和头发衣摆摆动 |
+| `arena-portrait.js` / `arena-arms.js` | 头型、表情、服装着色和蒙皮装备 |
 | `arena-monsters.js` | 海怪触手、沙虫、雪怪拳头（只负责渲染） |
 | `arena-crew.js` | 场边观众、炮手、扔雪球的人（只负责渲染） |
-| `arena-stage.js` | 场地布景 |
+| `arena-stage.js` / `arena-paint.js` | 场地布景、护栏与建筑破坏显示、程序纹理 |
+| `arena-session.js` / `arena-touch.js` | 房间与输入辅助逻辑、手柄映射、触屏输入 |
+| `arena-feedback.js` / `arena-strikes.js` / `arena-framing.js` | 命中和步态反馈、攻击轨迹、取景 |
+| `arena-tour.js` / `arena-chart.js` | 悬赏关卡、存档、航线图和悬赏令 |
+| `arena-audio.js` / `tools/render-tide.mjs` | 游戏内音效和配乐播放、战斗曲生成 |
 | `tools/blender/` | 角色烘焙脚本。`animate_tripo_char.py`（五个角色）、`animate_tripo_pirate.py`（红帆）、`tripo_specs.py`（每个角色的参数）、`tripo_sway.py`（头发/衣摆权重）、`animate_tripo_crowd.py`（观众） |
-| `tests/` | Node 原生测试，跑 `arena-core.js` |
+| `tests/` | Node 原生测试，覆盖模拟、输入、快照、关卡、模型和表现逻辑 |
 
-## 4. 最近完成的工作（按时间倒序）
+## 4. v114 及之前的实现细节（历史记录）
 
 1. **PS2 风格欢乐道具与伙伴支援（组合 A：黏着互传炸弹 + 伙伴支援哨 + 金色宝箱开盖喷金光）**（本地已提交，未推送）
    - **黏着互传定时炸弹 `sticky`**（`arena-core.js`、`arena.js`、`arena-audio.js`）：木桶与木箱可掉落红黄条纹带刺定时炸弹；投掷命中（或落在地面被踩中）会粘在对手头顶倒计时（`4.4s`），越接近爆炸闪烁与滴滴声越急促；被粘者在爆炸前用近战或抓投打中未成功格挡的对手（普通防御可挡轻攻击甩锅，重击破防与投技仍可强行甩锅），即可触发 `甩锅!!` 把炸弹传给对方；CPU 被粘后会慌张冲刺找人甩锅，对手被粘时则会主动拉开躲避。
@@ -68,8 +180,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
    - Blender 烘焙时由 `tripo_sway.py` 写入顶点属性 `_HAIR`/`_CLOTH`（导出要加 `export_attributes=True`，three.js 读成 `_hair`/`_cloth`）。预览权重：`blender -b --python tools/blender/sway_preview.py -- <id> <out.png>`。
    - 渲染端在顶点着色器里用弹簧跟随点推动顶点：头骨带头发，`Root` 带衣摆。每个角色有自己的材质和描边壳材质。
    - 头转动范围：偏航 ±0.85、俯仰 ±0.3；攻击时减弱，受击、倒地、演出时关闭。
-   - 眼睛"看人"是对眼睛周围的贴图做 UV 平移（瞳孔是画在贴图上的），**位移只有千分之几，基本看不出来**，可以删掉。
-   - 表情贴片按权重淡入淡出。
+   - 旧版 UV 平移与贴片切换已由 v117 的脸部直接绘制替代。
 5. **大招专属动画和场地破坏**（`1354fb6` 及之前）：六个角色都有 Blender 烘焙的 `ult` 片段；三级必杀会破坏场地（港口甲板裂开变成水洞、沙漠塌陷成流沙），12 秒后恢复。
 6. **必杀演出**：全屏立绘卡、场景压暗加聚光、慢动作、冲击帧。演出只影响画面（`world.cinema`），不改变模拟结果。
 7. **场地重做**：开放边缘可以打出场外、场地按时间变化（破洞、流沙扩大、冰裂）、场地怪物、观众扔补给箱、场地道具（锚、沙瓶、滚雪球）。
@@ -77,9 +188,9 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 
 ## 5. 未推送 / 未验证的东西
 
-- 远程 `origin/touch-controls` 停在 `d2e6aac`，本地多 `8cc3c30`（减少拥挤）和本文件。**推送前要问用户**，用户说"推送到远程"才推。远程用 SSH：`git@github.com:ziyang0621/grand-brawl-arena.git`。
+- 远程进度以 `git status -sb` 和 `git log` 为准。**推送前要问用户**，用户说"推送到远程"才推。远程用 SSH：`git@github.com:ziyang0621/grand-brawl-arena.git`。
 - `main` 分支是很旧的版本，`touch-controls` 从没合并回去。
-- **从来没有在真机上测过**：手机触控、手机性能、两台设备联机。
+- v123 尚未验收实体手柄、手机多点触控、移动端性能和两台设备间联机。旧版曾有玩家联机试玩反馈。
 - 只看过静态截图、没看过连续画面的：头发/衣摆摆动的观感、表情渐变、衣摆效果（海盗和拳师几乎没有衣摆权重）。
 - 后排观众和角色差不多大，用户可能仍然觉得画面满。
 
@@ -95,10 +206,8 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 - `.claude/` 目录不要提交。
 - 和用户的协作方式：用户用中文交流，回复也用中文。流程是：实现 → 跑测试 → 截图验证 → 更新文档 → 本地提交 → 等用户说"推送到远程"再推。不能替用户输入任何密码或令牌。
 
-## 7. 可以做的下一步（用户还没选）
+## 7. 建议的下一轮验收（尚未执行）
 
-- 手感：按方向的受击反应、连段取消和连击数、完美防御 / 闪避反击
-- 角色个性：低血量觉醒模式、红帆外套补齐衣摆摆动权重
-- 内容：剧情 / 悬赏闯关模式、2v2 合体技、接入 `models/tripo-treasure-chest/` 3D 宝箱
-- 画面：提亮云雀权杖材质
-- 真机测试手机和联机（如果要给朋友玩，这一项应该先做）
+1. 两台设备打开同版本游戏，分别建房和加入。让蓝方拾取道具，核对两端头像下方的归属，再测试蓄力松手、举人移动、奥义结束与再战。记录两端看到的血量、角色位置和回合数。
+2. 用实体手柄在选人页按 △ / Y，进入练习后用 L1 + R2 或 LB + RT 放奥义。中途断开手柄，检查键盘恢复且没有残留防御或蓄力。
+3. 手机横屏同时操作摇杆和防御、技能。检查虚拟键遮挡、松手取消、轻量模型帧率与发热。连续观察转身、脚底滑动、握点和衣摆，再决定是否调整骨骼或重新导出。

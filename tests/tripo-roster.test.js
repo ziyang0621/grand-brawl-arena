@@ -9,9 +9,9 @@ import {TRIPO_CHARS,configureTripo,tripoStride} from '../arena-tripo.js';
 
 const ROSTER=['brawler','guardian','gunner','cook','stormcaller'];
 const CLIPS=['idle','walk','run','attack_a','attack_b','heavy','dash','shoot','skill','guard','hurt','knock','jump','fall','land','carry','carry_walk','throw','toss','grab'];
-const file=id=>new URL(`../models/tripo-${id}-animated.glb`,import.meta.url);
-async function load(id){
-  const input=fs.readFileSync(file(id)),size=input.readUInt32LE(12),json=JSON.parse(input.subarray(20,20+size));
+const file=(id,lite=false)=>new URL('../models/tripo-'+(id==='swordsman'?'pirate':id)+'-animated'+(lite?'-lite':'')+'.glb',import.meta.url);
+async function load(id,lite=false){
+  const input=fs.readFileSync(file(id,lite)),size=input.readUInt32LE(12),json=JSON.parse(input.subarray(20,20+size));
   json.materials=json.materials.map(m=>({name:m.name,pbrMetallicRoughness:{baseColorFactor:[1,1,1,1]}}));
   const text=Buffer.from(JSON.stringify(json)),padded=Buffer.alloc(Math.ceil(text.length/4)*4,32);text.copy(padded);
   const tail=input.subarray(20+size),buffer=Buffer.alloc(20+padded.length+tail.length);
@@ -20,6 +20,36 @@ async function load(id){
   const g=instantiate({scene:parsed.scene,clips:parsed.animations},{ink:0,preserveMaterials:true});
   configureTripo(g,TRIPO_CHARS[id]);return g;
 }
+
+for(const lite of [false,true])test('skinned faces, props and idle poses on '+(lite?'lite':'full')+' models',async()=>{
+  for(const id of Object.keys(TRIPO_CHARS)){
+    const g=await load(id,lite);
+    for(const [name,frames] of Object.entries({attack_c:22,upper:22,slam:22,brake:10,stagger:12})){
+      const clip=g.actions[name]?.getClip();
+      assert.ok(clip&&Math.abs(clip.duration-frames/24)<.001,id+' '+name+' duration '+clip?.duration);
+      assert.ok(clip.tracks.some(t=>t.times.length>2),id+' '+name+' has animated bones');
+    }
+    const {position,portraitRest,faceSkin}=g.tripoSway.body.geometry.attributes;
+    assert.equal(position.count,portraitRest.count);
+    assert.ok(faceSkin.array.filter(w=>w>.5).length>40,id+' has painted face vertices');
+    assert.ok(position.array.every(Number.isFinite));
+    assert.notDeepEqual(position.array,portraitRest.array,id+' receives its own sculpt');
+    for(let i=0;i<position.count;i++)if(portraitRest.getY(i)<.4)assert.equal(faceSkin.getX(i),0);
+    g.root.traverse(o=>{
+      if(/^Tripo(Eyes|Mouth|Brow|Tear|Blush)/.test(o.name))assert.equal(o.visible,false);
+      if(!o.isSkinnedMesh||!/^Tripo(Steel|Gold|Wood|Shield|Gunmetal)$/.test(o.material.name))return;
+      const a=o.geometry.attributes;
+      assert.equal(a.color.count,a.position.count);
+      assert.ok(a.position.array.every(Number.isFinite));
+      assert.equal(a.skinWeight.count,a.position.count);
+      assert.equal(a.skinWeight.getX(0),1);
+    });
+    g.pose('idle',0);g.root.updateMatrixWorld(true);
+    const height=name=>g.bones[name].getWorldPosition(new THREE.Vector3()).y;
+    if(id==='stormcaller')assert.ok(height('bone_41')<height('tripoHead_1')-.55,'off hand clears the face');
+    if(id==='brawler')assert.ok(height('tripo0_Right_Limb_3')>2,'fists raised');
+  }
+});
 
 test('every roster character has a game config and a model file under 6 MB',()=>{
   for(const id of ROSTER){
@@ -103,7 +133,7 @@ for(const id of ROSTER)test(`${id}: hands keep their shape in attack, guard and 
   const g=await load(id),mesh=bodyMesh(g);
   const pose=(name,time)=>{g.mixer.stopAllAction();const a=g.actions[name];a.reset().play();a.paused=true;a.time=time;g.mixer.update(0);g.root.updateMatrixWorld(true);mesh.skeleton.update();};
   const hand=handBones(g,mesh);let worst=0,edges=0;
-  for(const [clip,times] of [['idle',[0]],['attack_a',[5/24,9/24]],['heavy',[9/24]],['guard',[.2]],['walk',[.25]]]){
+  for(const [clip,times] of [['idle',[0]],['attack_a',[5/24,9/24]],['attack_c',[5/24,9/24]],['upper',[9/24]],['slam',[9/24]],['stagger',[.15]],['heavy',[9/24]],['guard',[.2]],['walk',[.25]]]){
     const r=handStretch(g,mesh,hand,pose,clip,times);worst=Math.max(worst,r.worst);edges=Math.max(edges,r.edges);
   }
   assert.ok(edges>400,`${id}: hand edges were found (${edges}); the check is not vacuous`);

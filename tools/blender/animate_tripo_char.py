@@ -17,7 +17,7 @@ from mathutils import Vector, Quaternion, Matrix
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/blender'))
-import tripo_rig
+import tripo_rig, tripo_combat
 from tripo_specs import SPECS
 
 CID = sys.argv[sys.argv.index('--') + 1]
@@ -364,7 +364,8 @@ def pose(name, t):
             else:
                 swing = (u - duty) / (1 - duty)
                 feet[i].x += amplitude * (-1 + 2 * smooth(swing))
-                feet[i].z += math.sin(math.pi * swing) * (.12 if running else .095)
+                lift = math.sin(math.pi * swing)
+                feet[i].z += lift**1.45 * (1 + .24 * math.cos(math.pi * swing)) * (.135 if running else .077)
         mid, contact = (.016, -.035) if running else (.02, -.01)
         body.update(dz=(mid + contact) / 2 - (mid - contact) / 2 * math.cos(4 * math.pi * t),
                     dy=(.012 if running else .006) * math.sin(phase),
@@ -468,6 +469,7 @@ def pose(name, t):
         body.update(lean=-3, yaw=body['yaw'] * .35, head_yaw=0, roll=body['roll'] * .5)
     if SPEC['weapon'] == 'pistol' and name not in ATTACK_POWER and name not in ('skill', 'ult', 'guard', 'carry', 'carry_walk', 'throw', 'toss', 'climb', 'climbTop'):
         axis = gun_idle_axis(name, axis)
+    right, left, axis = tripo_combat.animate(name, t, STYLE, body, feet, right, left, axis)
     apply_pose(body, right, left, axis, feet, name)
 
 
@@ -495,7 +497,7 @@ def apply_pose(body, right, left, axis, feet, name):
             # No foot bone: the last bone is the boot's lower half. Keep it continuing the shin (straight down), not turned.
             shin_dir = (pb[side['shin'].name].tail - pb[side['shin'].name].head).normalized()
             point(side['foot'].name, shin_dir)
-    if SPEC['weapon'] == 'staff' and name in ('idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'guard', 'grab'):
+    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'guard', 'grab'):
         left = right + axis * .24 + Vector((0, -.07, 0))      # the off hand rides the staff, a hand-span below the fist
     # Elbow bend direction: out and slightly back by default. The cook's narrow shoulders and long arms flare their elbows with that,
     # so his spec asks for 'back' (see tripo_specs.py); changing it for everyone doubled finger stretch on the others.
@@ -981,6 +983,7 @@ def apply_stretch(name, t):
     return arm_bones
 
 
+DURATIONS.update(tripo_combat.CLIPS)
 for name, duration in DURATIONS.items():
     action = bpy.data.actions.new(name=name)
     arm.animation_data.action = action
@@ -1029,4 +1032,3 @@ for img in bpy.data.images:
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
 print('EXPORTED LITE')
-

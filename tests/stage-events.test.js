@@ -8,6 +8,7 @@ const events=(w,type)=>w.events.filter(e=>e.type===type);
 
 test('a hard knock at the open edge sends a fighter over; he falls, loses 25 health and comes back at his spawn',()=>{
   const w=quiet('port');const [p,q]=w.fighters;Object.assign(q,{x:-10,z:6});
+  w.rails[3].hp=0; // broken right-front rail leaves the old open edge
   Object.assign(p,{x:EDGE.x-.7,z:3,vx:14,vy:5,knocked:.9,grounded:false,support:null,hp:100});
   let out=null;for(let t=0;t<3&&!out;t+=STEP){step(w,{});out=events(w,'ringOut')[0];w.events.length=0;if(!out&&p.y<-2)p.knocked=.5;}
   assert.ok(out&&out.kind==='edge','he fell off the edge');assert.equal(Math.round(p.hp),100-EDGE.damage);

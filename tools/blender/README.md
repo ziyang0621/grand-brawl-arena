@@ -55,6 +55,8 @@ The model test parses the exported GLB and checks four-way facing, hilt/wrist in
 
 ## Tripo roster pipeline (all characters)
 
+**v118 motion pass.** Both Tripo exporters call `tripo_combat.animate` before solving IK. Keep the shared coordinate frame (+X forward, +Y right, +Z up). The three strikes `attack_c`, `upper` and `slam` take 22 frames at 24 fps with contact at frame 9. `brake` takes 10 frames and `stagger` takes 12. Update both the full and lite GLBs after editing any poses. Run `node --test tests/tripo*.test.js tests/arena-presentation.test.js` and inspect the motion in `glb-study.html?m=tripo-pirate&clip=attack_c`. Runtime timing, character facing and the movement blend live in `driveGlb` in arena.js. The game draws trails separately in arena-strikes.js.
+
 ```sh
 blender -b --factory-startup --python tools/blender/animate_tripo_char.py -- brawler   # brawler | guardian | gunner | cook | stormcaller
 ```
@@ -72,4 +74,3 @@ blender -b --factory-startup --python tools/blender/animate_tripo_char.py -- bra
 - `render_tripo_portraits.py` renders the HUD/select-card busts (`models/portraits/`). Re-run it after changing a character's look.
 - `merge_weights` (spec) folds a helper bone's weights into a leg bone.
 - Each export also writes `*-animated-lite.glb` (textures >= 2048 px scaled to 1024) for phones; `serve.js` routes both.
-

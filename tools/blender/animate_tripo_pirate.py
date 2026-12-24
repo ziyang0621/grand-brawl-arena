@@ -12,6 +12,9 @@ import bmesh
 from mathutils import Vector, Quaternion, Matrix
 
 ROOT = Path(__file__).resolve().parents[2]
+import sys
+sys.path.insert(0, str(ROOT / 'tools/blender'))
+import tripo_combat
 SOURCE = ROOT / 'models/tripo-pirate/tripo-out/tripo-pirate-rig-ebbdda11/model.glb'
 OUTPUT = ROOT / 'models/tripo-pirate-animated.glb'
 BLEND = ROOT / 'models/tripo-pirate-animated.blend'
@@ -418,7 +421,9 @@ def pose(name,t):
             else:
                 swing=(u-duty)/(1-duty)
                 feet[i].x+=amplitude*(-1+2*smooth(swing))
-                feet[i].z+=math.sin(math.pi*swing)*(.12 if running else .095)
+                # Tuck the boot on takeoff, extend it lower for heel contact.
+                lift=math.sin(math.pi*swing)
+                feet[i].z+=lift**1.45*(1+.24*math.cos(math.pi*swing))*(.135 if running else .077)
         # Pelvis lowest when both feet are down, highest passing over a planted leg.
         # Lowest at foot contact (long reach), highest passing over the planted leg.
         mid,contact=(.016,-.035) if running else (.02,-.01)
@@ -578,6 +583,7 @@ def pose(name,t):
         # (a load on the head swings less than free arms do).
         right=Vector((.0,.07,.245));left=Vector((.0,-.07,.245));blade=Vector((.0,.6,.8)).normalized()
         body.update(lean=-3,yaw=body['yaw']*.35,head_yaw=0,roll=body['roll']*.5)
+    right,left,blade=tripo_combat.animate(name,t,'sword',body,feet,right,left,blade)
     pb[ROOT_BONE].location=rest[ROOT_BONE].to_3x3().inverted() @ Vector((body['dx'],body['dy'],body['dz']))
     update()
     total=Quaternion(UP,math.radians(body['yaw'])) @ Quaternion(Vector((1,0,0)),math.radians(body['roll'])) @ Quaternion(SPINE_FRONT,math.radians(body['lean']))
@@ -640,6 +646,7 @@ sword.vertex_groups.new(name=HAND).add(list(range(len(verts))),1,'REPLACE')
 sword.modifiers.new('Wrist skin','ARMATURE').object=arm
 
 durations={'ult':72,'climbTop':12,'climb':24,'carry_walk':24,'knock':16,'throw':18,'toss':18,'idle':96,'walk':24,'run':16,'attack_a':22,'attack_b':22,'heavy':22,'dash':22,'shoot':22,'skill':28,'guard':12,'hurt':10,'jump':18,'fall':22,'land':16,'carry':12,'grab':22}
+durations.update(tripo_combat.CLIPS)
 for name,duration in durations.items():
     action=bpy.data.actions.new(name=name);arm.animation_data.action=action
     for frame in range(duration+1):
@@ -658,7 +665,8 @@ import sys as _sys
 _sys.path.insert(0,str(ROOT/'tools/blender'))
 import tripo_rig, tripo_sway
 _ob=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('tripo') and not o.name.startswith('TripoCutlass'))
-LOOK=tripo_sway.paint(bpy,arm,_ob,tripo_rig.discover(arm),(0.0,.352))   # hair / cloth sway weights and the head bones (see tripo_sway.py)
+LOOK=tripo_sway.paint(bpy,arm,_ob,tripo_rig.discover(arm),(0.0,.352),
+                      {'sway': {'cloth_start': .95, 'cloth_full': 1.55, 'short_hem': True}})
 bpy.ops.wm.save_as_mainfile(filepath=str(BLEND))
 bpy.ops.object.select_all(action='DESELECT')
 arm.select_set(True);sword.select_set(True)
@@ -677,4 +685,3 @@ for img in bpy.data.images:
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
 print('EXPORTED LITE')
-

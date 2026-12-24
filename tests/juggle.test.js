@@ -14,6 +14,16 @@ test('sprint cannot start in the air or while knocked down',()=>{
   const w=duel(),p=w.fighters[0];p.grounded=false;sprint(p);assert.ok(!p.running);
   p.grounded=true;p.knocked=.5;sprint(p);assert.ok(!p.running);
 });
+test('air heavy reverses an ascending jump, upper lifts the attacker on startup',()=>{
+  const w=duel(),p=w.fighters[0];
+  Object.assign(p,{x:0,z:3,y:3,vy:7,grounded:false});
+  heavy(w,p);advance(w,.08);
+  assert.ok(p.vy<-13&&p.y<2);
+  const next=duel(),q=next.fighters[0];
+  Object.assign(q,{x:0,z:3});
+  heavy(next,q,{z:-1});advance(next,.08);
+  assert.ok(q.vy>0&&q.y>.25&&!q.grounded);
+});
 test('an upper launches the target high enough to chase in the air',()=>{
   const w=duel();const [p,q]=w.fighters;Object.assign(p,{x:0,z:3,fx:1,fz:0});Object.assign(q,{x:1.6,z:3});
   heavy(w,p,{z:-1});assert.equal(p.attackType,'upper');advance(w,.3);

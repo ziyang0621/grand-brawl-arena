@@ -185,12 +185,18 @@ def paint(bpy, arm, ob, rig, face_yz, spec=None):
             continue
         if cat != 'cloth' or bone not in local_radius:
             continue
-        if p.z > thigh_top + .02:
+        if cfg.get('short_hem'):
+            # Short jackets end at the waist. Exclude boots, skin and lower legs.
+            if p.z < knee or p.z > thigh_top + .08 or skin_like(colour(i)):
+                continue
+        elif p.z > thigh_top + .02:
             continue
         d = min(_seg_dist(p, a, b)[0] for a, b in ref_segs)
         rel = d / max(.02, min(local_radius[bone], .2))
         base = _smooth((rel - cfg['cloth_start']) / max(1e-6, cfg['cloth_full'] - cfg['cloth_start']))
         low = .45 + .55 * max(0.0, min(1.0, (thigh_top - p.z) / max(.05, (thigh_top - knee) * .5)))
+        if cfg.get('short_hem'):
+            low = .78 * _smooth((thigh_top + .08 - p.z) / .12) * _smooth((p.z - knee) / .08)
         cloth[i] = base * low
 
     for name, values in (('_HAIR', hair), ('_CLOTH', cloth)):

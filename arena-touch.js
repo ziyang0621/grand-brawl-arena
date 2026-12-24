@@ -55,19 +55,29 @@ export function createTouchControls({keys,action,unlock,doc=document}){
     sprint.up(e.timeStamp);
   };
   stick.addEventListener('pointerup',endStick);stick.addEventListener('pointercancel',endStick);
-  const pressed=new Map();
+  const pressed=new Map(),aimDown=new Map();
   for(const b of TOUCH_BUTTONS){
     const el=doc.createElement('button');el.type='button';el.className='tbtn'+(b.main?' main':'')+' '+b.name;el.innerHTML='<b></b><small></small>';el.querySelector('b').textContent=b.label;el.querySelector('small').textContent=b.hint;el.dataset.code=b.code;el.setAttribute('aria-label',b.label+' '+b.hint);btns.append(el);
     el.addEventListener('pointerdown',e=>{
       e.preventDefault();unlock?.();el.setPointerCapture?.(e.pointerId);pressed.set(e.pointerId,b);el.classList.add('down');
       if(b.hold)keys.add(b.code);
-      action(b.code);
+      if(b.code==='KeyQ')aimDown.set(e.pointerId,e.timeStamp);
+      else action(b.code==='KeyU'?'HeavyDown':b.code);
     });
-    const up=e=>{if(!pressed.delete(e.pointerId))return;el.classList.remove('down');if(b.hold&&![...pressed.values()].includes(b))keys.delete(b.code);};
+    const up=e=>{
+      if(!pressed.delete(e.pointerId))return;
+      if(b.code==='KeyQ'){
+        if(e.type==='pointerup')action(e.timeStamp-aimDown.get(e.pointerId)>.55*1000?'KeyT':'KeyQ');
+        aimDown.delete(e.pointerId);
+      }
+      if(b.code==='KeyU')action(e.type==='pointerup'?'HeavyUp':'CancelHold');
+      el.classList.remove('down');
+      if(b.hold&&![...pressed.values()].includes(b))keys.delete(b.code);
+    };
     el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
     el.addEventListener('contextmenu',e=>e.preventDefault());
   }
   // Captions that change with the game: the held item's name, the aim-assist state and whether the special is ready.
   const caption=(name,text,cls)=>{const el=btns.querySelector('.'+name);if(!el)return;const small=el.querySelector('small');if(small.textContent!==text)small.textContent=text;for(const [k,v] of Object.entries(cls||{}))el.classList.toggle(k,Boolean(v));};
-  return {root,setState({item,aimOn,skill}={}){caption('bomb',item||'无道具',{empty:!item});caption('aim',aimOn?'辅助开':'辅助关',{off:!aimOn});if(skill!==undefined)caption('skill',skill||'必杀',{empty:skill==='能量不足'});},release(){setKeys([]);knob.style.transform='';stickId=null;for(const b of TOUCH_BUTTONS)if(b.hold)keys.delete(b.code);pressed.clear();for(const el of btns.children)el.classList.remove('down');}};
+  return {root,setState({item,aimOn,skill}={}){caption('bomb',item||'无道具',{empty:!item});caption('aim',aimOn?'辅助开':'辅助关',{off:!aimOn});if(skill!==undefined)caption('skill',skill||'必杀',{empty:skill==='能量不足'});},release(){setKeys([]);knob.style.transform='';stickId=null;for(const b of TOUCH_BUTTONS)if(b.hold)keys.delete(b.code);pressed.clear();aimDown.clear();for(const el of btns.children)el.classList.remove('down');}};
 }

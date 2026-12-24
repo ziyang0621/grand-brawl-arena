@@ -1,3 +1,5 @@
+import {equip} from './arena-arms.js';
+import {preparePortrait,inkPortrait} from './arena-portrait.js';
 import * as THREE from './vendor/three.module.js';
 // Shared by the game and the isolated motion viewer. The scan faces +X;
 // gameplay and the other characters face +Z. Keep this calibration in one place.
@@ -28,6 +30,33 @@ export const TRIPO_CHARS={
   stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9}},
 };
 export function tripoStride(cfg){const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty;return {walk:w,carry_walk:w,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};}
+
+// Idle art direction, in upright actor coordinates. Rotate a chain in the
+// first frame's parent basis; apply the same offset to every quaternion key
+// so the breathing loop and the mixer's attack transitions stay continuous.
+const stance={
+  brawler:[['tripo0_Right_Limb_2',-39,18,0],['tripo0_Left_Limb_2',-22,-19,0]],
+  stormcaller:[['bone_37',66,-16,-5],['bone_39',22,0,0],['bone_16',0,14,0]],
+  cook:[['tripo0_Right_Limb_0',0,0,-11],['tripo1_Left_Limb_0',0,0,10]],
+  guardian:[['bone_32',-17,-8,0]],
+  gunner:[['tripo0_Right_Limb_1',-18,10,0]]
+};
+function readyPose(g,id){
+  const offsets=stance[id],old=g.actions.idle;
+  if(!offsets||!old)return;
+  const clip=old.getClip().clone(),deg=THREE.MathUtils.DEG2RAD;
+  old.play();g.mixer.update(0);g.root.updateMatrixWorld(true);
+  for(const [bone,x,y,z] of offsets){
+    const track=clip.tracks.find(t=>t.name===bone+'.quaternion');
+    if(!track||!g.bones[bone])continue;
+    const q=g.bones[bone].parent.getWorldQuaternion(new THREE.Quaternion());
+    const delta=new THREE.Quaternion().setFromEuler(new THREE.Euler(x*deg,y*deg,z*deg));
+    delta.premultiply(q.clone().invert()).multiply(q);
+    const key=new THREE.Quaternion();
+    for(let i=0;i<track.values.length;i+=4)key.fromArray(track.values,i).premultiply(delta).normalize().toArray(track.values,i);
+  }
+  old.stop();g.mixer.uncacheAction(old.getClip());g.actions.idle=g.mixer.clipAction(clip);
+}
 export function configureTripo(g,cfg=TRIPO_CHARS.swordsman){
   g.root.scale.setScalar(cfg.scale);
   g.root.rotation.y=-Math.PI/2;
@@ -35,6 +64,8 @@ export function configureTripo(g,cfg=TRIPO_CHARS.swordsman){
   g.root.position.z=-cfg.hipX*cfg.scale;
   g.tripo=true;g.tripoCfg=cfg;g.stride=tripoStride(cfg);
   attachSway(g,cfg);
+  equip(g,cfg);
+  readyPose(g,Object.keys(TRIPO_CHARS).find(k=>TRIPO_CHARS[k].url===cfg.url));
   g.tripoSwordMaterials=[];g.tripoAuraMaterials=[];
   // The power-up glows on whatever this character holds (cutlass blade, pistol barrel, staff). A bare-handed fighter
   // (brawler, cook) glows all over, softly, instead.
@@ -42,11 +73,18 @@ export function configureTripo(g,cfg=TRIPO_CHARS.swordsman){
   for(const name of ['TripoCutlass','TripoPistol','TripoStaff'])g.root.getObjectByName(name)?.traverse(o=>{
     if(!o.isMesh||o.userData.ink)return;
     o.material=o.material.clone();armed=true;
-    if(/^Tripo(Steel|Gunmetal)$/.test(o.material.name)||name==='TripoStaff')g.tripoSwordMaterials.push(o.material);
+    const mat=o.material;
+    if(/^Tripo(Steel|Gunmetal|Gold)$/.test(mat.name)){
+      mat.metalness=.22;mat.roughness=.32;
+    }
+
+    if(/^Tripo(Steel|Gunmetal)$/.test(mat.name)||name==='TripoStaff')g.tripoSwordMaterials.push(mat);
   });
   if(!armed)g.root.traverse(o=>{
     if(!o.isMesh||o.userData.ink||/^Tripo/.test(o.name)||!o.material?.emissive)return;
-    o.material=o.material.clone();g.tripoAuraMaterials.push(o.material);
+    // The body already has its own material. Cloning again drops onBeforeCompile.
+    if(o!==g.tripoSway?.body)o.material=o.material.clone();
+    g.tripoAuraMaterials.push(o.material);
   });
   // Where the comic symbols (anger, sweat, star) float: just above this model's head.
   g.markY=Math.max(3.45,cfg.scale*.97);
@@ -115,57 +153,39 @@ export const tripoUrl=cfg=>TRIPO_LITE?cfg.url.replace(/(-animated)?\.glb$/,'-ani
 // a spring-damper 'follower' point trails each anchor (the head bone for hair, the root bone for cloth). Every vertex is pushed by (follower - anchor) x weight,
 // so hair streams behind a running fighter and swings on after a stop, a hit or a turn. The outline shell is patched the same way so the ink line follows.
 const FOLLOW={hair:{k:150,c:14,max:.16,drag:.008},cloth:{k:90,c:10,max:.26,drag:.022}};
-// Eyes: the pupils are painted into the texture, so 'looking' means sliding the texture under the eye window. Near an eye centre (bind-pose position `vRest`)
-// the texture is sampled at uv + J * gaze, where J (uv per unit of surface) comes from the screen-space derivatives of vRest and the uv, so the shift is a real
-// movement along the face in the direction `uGaze` whatever the uv layout is. The window feathers out so the lids and the skin around it stay put.
-const EYE_FRAGMENT=THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )','texture2D( map, vMapUv + eyeShift )');
-const EYE_PREP=`
-  vec2 eyeShift = vec2(0.0);
-  #ifdef USE_MAP
-  if (uEyeR > 0.0) {
-    float eyeMask = max(1.0 - smoothstep(uEyeR * 0.75, uEyeR * 1.55, distance(vRest, uEyeA)), 1.0 - smoothstep(uEyeR * 0.75, uEyeR * 1.55, distance(vRest, uEyeB)));
-    if (eyeMask > 0.001) {
-      vec3 dp1 = dFdx(vRest), dp2 = dFdy(vRest); vec2 du1 = dFdx(vMapUv), du2 = dFdy(vMapUv);
-      float d11 = dot(dp1, dp1), d12 = dot(dp1, dp2), d22 = dot(dp2, dp2), det = d11 * d22 - d12 * d12;
-      if (abs(det) > 1e-14) {
-        float r1 = dot(dp1, uGaze), r2 = dot(dp2, uGaze);
-        eyeShift = ((d22 * r1 - d12 * r2) * du1 + (d11 * r2 - d12 * r1) * du2) / det * eyeMask;
-      }
-    }
-  }
-  #endif
-`;
-function patchSway(material,uniforms,previous,eye){
+function patchSway(material,uniforms,previous,portrait){
   material.onBeforeCompile=(shader,renderer)=>{
     previous?.(shader,renderer);
     shader.uniforms.uSwayHair=uniforms.hair;shader.uniforms.uSwayCloth=uniforms.cloth;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float _hair;\nattribute float _cloth;\nuniform vec3 uSwayHair;\nuniform vec3 uSwayCloth;\nvarying vec3 vRest;')
       .replace('#include <skinning_vertex>','#include <skinning_vertex>\n vRest = position;\n transformed += uSwayHair * (_hair * _hair) + uSwayCloth * (_cloth * _cloth);   // squared: strands stay rooted at the scalp and swing most at the tips');
-    if(eye){
-      shader.uniforms.uEyeA=eye.a;shader.uniforms.uEyeB=eye.b;shader.uniforms.uEyeR=eye.r;shader.uniforms.uGaze=eye.gaze;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vRest;\nuniform vec3 uEyeA;\nuniform vec3 uEyeB;\nuniform float uEyeR;\nuniform vec3 uGaze;')
-        .replace('#include <map_fragment>',EYE_PREP+EYE_FRAGMENT);
+    if(material.isMeshStandardMaterial){
+      shader.vertexShader='varying float vHairWeight;\n'+shader.vertexShader.replace('vRest = position;', 'vRest = position; vHairWeight = _hair;');
+      shader.fragmentShader='varying float vHairWeight;\n'+shader.fragmentShader;
+      if(portrait)inkPortrait(shader,portrait);
     }
   };
-  const key=material.customProgramCacheKey?.bind(material);
-  material.customProgramCacheKey=()=>(key?key():'')+'sway';
+  material.customProgramCacheKey=()=>portrait?'painted-roster':'tripo-cel';
 }
 const boneByName=(g,name)=>name?Object.values(g.bones).find(b=>b.name.endsWith(name)):null;
 export function attachSway(g,cfg){
   let body=null;g.root.traverse(o=>{if(o.isSkinnedMesh&&!o.userData.ink&&o.geometry.attributes._hair&&(!body||o.geometry.attributes.position.count>body.geometry.attributes.position.count))body=o;});
-  g.tripoLook={head:boneByName(g,cfg.look?.head),neck:boneByName(g,cfg.look?.neck),neckShare:cfg.look?.neckShare??.45,w:0,yaw:0,pitch:0};
+  g.tripoLook={spine:boneByName(g,'Spine_0'),head:boneByName(g,cfg.look?.head),neck:boneByName(g,cfg.look?.neck),neckShare:cfg.look?.neckShare??.45,w:0,yaw:0,pitch:0};
   if(!body){g.tripoSway=null;return;}
   const uniforms={hair:{value:new THREE.Vector3()},cloth:{value:new THREE.Vector3()}};
-  // eye windows: the centres of the two 'hurt eye' decals (they sit on the painted eyes, in the same bind space as the body mesh)
-  const eyes=[];g.root.traverse(o=>{if(o.isMesh&&!o.userData.ink&&/^TripoEyesHurt/.test(o.name)){o.geometry.computeBoundingBox();eyes.push(o.geometry.boundingBox);}});
-  let eye=null;
-  if(eyes.length>=2){const a=eyes[0].getCenter(new THREE.Vector3()),b=eyes[1].getCenter(new THREE.Vector3()),sz=eyes[0].getSize(new THREE.Vector3());
-    eye={a:{value:a},b:{value:b},r:{value:Math.max(sz.x,sz.y,sz.z)*.5},gaze:{value:new THREE.Vector3()},lateral:b.clone().sub(a).normalize()};}
-  body.material=body.material.clone();patchSway(body.material,uniforms,null,eye);
+  // Legacy decal meshes are kept in the source files for Blender inspection.
+  g.root.traverse(o=>{if(/^Tripo(Eyes|Blush|Brow|Mouth|Tear)/.test(o.name))o.visible=false;});
   const shell=body.parent.children.find(o=>o.userData.ink&&o.geometry===body.geometry);
+  const id=Object.keys(TRIPO_CHARS).find(k=>TRIPO_CHARS[k].url===cfg.url);
+  const portrait=preparePortrait(g,body,shell,id);
+  body.material=body.material.clone();patchSway(body.material,uniforms,null,portrait);
   if(shell){const old=shell.material,m=new THREE.MeshBasicMaterial({color:old.color.clone(),side:THREE.BackSide}),oldKey=old.customProgramCacheKey?.();   // the shared outline material cannot carry per-fighter uniforms, so this fighter gets its own
-    patchSway(m,uniforms,old.onBeforeCompile);m.customProgramCacheKey=()=>'ink-sway'+(oldKey||'');shell.material=m;}
-  g.tripoSway={body,eye,eyeX:0,eyeY:0,uniforms,anchors:{hair:g.tripoLook.head,cloth:boneByName(g,'Root')},amp:{hair:cfg.sway?.hair??1,cloth:cfg.sway?.cloth??1},
+    patchSway(m,uniforms,shader=>{
+      old.onBeforeCompile(shader);
+      shader.vertexShader='attribute float faceSkin;\n'+shader.vertexShader.replace(/normalize\(objectNormal\) \*/, 'normalize(objectNormal) * (1.0-1.35*faceSkin) *');
+    });
+    m.customProgramCacheKey=()=>'ink-face'+(oldKey||'');shell.material=m;}
+  g.tripoSway={body,eyeX:0,eyeY:0,uniforms,anchors:{hair:g.tripoLook.head,cloth:boneByName(g,'Root')},amp:{hair:cfg.sway?.hair??1,cloth:cfg.sway?.cloth??1},
     f:{hair:{p:new THREE.Vector3(),v:new THREE.Vector3(),on:false},cloth:{p:new THREE.Vector3(),v:new THREE.Vector3(),on:false}},tmp:new THREE.Vector3(),m3:new THREE.Matrix3(),inv:new THREE.Matrix4()};
 }
 export function updateSway(g,dt,time){
@@ -199,11 +219,24 @@ export function releaseLook(g){
   for(const [bone,q] of L.saved)bone.quaternion.copy(q);
   L.saved.length=0;
 }
+// World-axis chest pitch after the mixer, restored by releaseLook before
+// the next frame. The hips and IK feet stay planted on the deck.
+export function windedPose(g,yaw,breath){
+  const L=g.tripoLook,bone=L?.spine;
+  if(!bone?.parent)return;
+  L.saved??=[];L.saved.push([bone,bone.quaternion.clone()]);
+  _r.set(Math.cos(yaw),0,-Math.sin(yaw));
+  _q.setFromAxisAngle(_r,.11+.13*breath);
+  bone.parent.getWorldQuaternion(_q2);
+  _q.multiply(_q2).premultiply(_q2.invert());
+  bone.quaternion.premultiply(_q);
+  bone.updateWorldMatrix(true,true);
+}
 export function lookAt(g,dt,target,facing,weight){
   const L=g.tripoLook;if(!L?.head)return;
   L.saved??=[];L.saved.length=0;
   L.w+=(weight-L.w)*(1-Math.exp(-dt*7));
-  if(L.w<.01||!target){if(g.tripoSway?.eye)g.tripoSway.eye.gaze.value.multiplyScalar(.8);return;}
+  if(L.w<.01||!target){if(g.tripoSway){g.tripoSway.eyeX*=.8;g.tripoSway.eyeY*=.8;}return;}
   L.head.getWorldPosition(_v);
   const dx=target.x-_v.x,dz=target.z-_v.z,dy=target.y-_v.y,flat=Math.hypot(dx,dz)||1;
   let yaw=Math.atan2(dx,dz)-facing;yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
@@ -212,12 +245,10 @@ export function lookAt(g,dt,target,facing,weight){
   const k=1-Math.exp(-dt*9);L.yaw+=(yaw-L.yaw)*k;L.pitch+=(pitch-L.pitch)*k;
   _f.set(Math.sin(facing),0,Math.cos(facing));_r.set(Math.cos(facing),0,-Math.sin(facing));
   // the eyes cover what the head does not: the rest of the angle, quickly
-  const S=g.tripoSway;if(S?.eye){
+  const S=g.tripoSway;if(S){
     const resY=Math.max(-1,Math.min(1,(yawFull-L.yaw*L.w)/.55)),resP=Math.max(-1,Math.min(1,(pitchFull-L.pitch*L.w)/.4)),k2=1-Math.exp(-dt*20);
     S.eyeX+=(resY-S.eyeX)*k2;S.eyeY+=(resP-S.eyeY)*k2;
-    S.tmp.set(S.eye.lateral.x,S.eye.lateral.y,S.eye.lateral.z).applyMatrix3(S.m3.setFromMatrix4(S.body.matrixWorld)).normalize();
-    const sign=Math.sign(S.tmp.x*Math.cos(facing)-S.tmp.z*Math.sin(facing))||1;
-    S.eye.gaze.value.copy(S.eye.lateral).multiplyScalar(sign*S.eyeX*S.eye.r.value*.42*L.w);S.eye.gaze.value.y+=S.eyeY*S.eye.r.value*.32*L.w;
+
   }
   for(const [bone,share] of [[L.neck,L.neckShare],[L.head,1-L.neckShare]]){
     if(!bone||!bone.parent)continue;

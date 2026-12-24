@@ -1,39 +1,113 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blender 角色检视</title>
-<style>body{margin:0;background:#b9c1c7;color:#17232c;font:14px system-ui}header{position:absolute;top:14px;left:18px;right:18px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}button{padding:6px 10px;border:1px solid #65717a;background:#f3f1ea;border-radius:6px;cursor:pointer}button.on{background:#ffd24a}#info{position:absolute;left:18px;bottom:12px}</style>
-<header><b>Blender 角色检视</b><span id="clips"></span><label>角色 <select id="who"></select></label><label>角度 <select id="angle"><option value="0">正面</option><option value="0.65" selected>四分之三</option><option value="1.5707963267948966">向右</option><option value="-1.5707963267948966">向左</option><option value="3.141592653589793">背面</option></select></label><button id="auto">自动轮播</button><button id="pause">暂停</button><label>动作进度 <input id="frame" type="range" min="0" max="1" step="0.005" value="0"></label><span>方向键检查转身 · 拖动进度查看挥剑和落脚</span></header><div id="info"></div>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色图鉴 · Grand Brawl</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#fff4d9;background:radial-gradient(ellipse at 52% 47%,#598797,#16384d 70%,#102338);font:600 14px system-ui;overflow:hidden}
+canvas{display:block;cursor:grab;touch-action:none}
+header,footer{position:absolute;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{top:16px;left:20px;right:20px;justify-content:space-between}
+footer{bottom:18px;left:50%;transform:translateX(-50%);padding:10px 14px;background:#102233eb;border:1px solid #e8c783;border-radius:8px;justify-content:center;width:max-content;max-width:96%}
+label{display:flex;align-items:center;gap:6px}
+a{color:inherit;text-decoration:none}strong{font-size:21px;font-weight:1000;font-style:italic;letter-spacing:-1px;color:#ffda5d;text-shadow:2px 2px 0 #121524}
+button,select{font:inherit;padding:7px 10px;border:2px solid #151a24;border-radius:5px;background:#ffefd0;color:#18283a;cursor:pointer}
+button.on,#pause{background:#ffce49}
+input{width:126px;accent-color:#ffce49}
+#info{position:absolute;top:65px;left:20px;color:#ffe5af;pointer-events:none;font-size:12px}
+@media(max-width:850px){header{top:8px;left:10px;right:10px}strong,#info,footer label span{display:none}footer{gap:5px;padding:6px;bottom:7px}button,select{font-size:12px;padding:4px}input{width:92px}}
+</style>
+<header><a href="three-preview.html?tripo=1&v=117">← 返回选人</a><strong>GRAND BRAWL</strong>
+<label>角色 <select id="who"></select></label><button id="zoom">查看全身</button></header>
+<div id="info">左右拖动可旋转角色</div>
+<footer>
+<label><span>动作</span><select id="clips"></select></label>
+<label><span>表情</span><select id="emotion"><option value="auto">随动作</option><option value="normal">平静</option><option value="attack">怒吼</option><option value="guard">咬牙</option><option value="hurt">受击</option><option value="happy">得意</option><option value="low">危急</option></select></label>
+<select id="angle" aria-label="角度"><option value="0">正面</option><option value="0.35" selected>斜侧</option><option value="1.5707963267948966">向右</option><option value="-1.5707963267948966">向左</option><option value="3.141592653589793">背面</option><option value="custom" disabled>自由</option></select>
+<button id="auto">轮播</button><button id="pause">暂停</button>
+<input id="frame" aria-label="动作进度" type="range" min="0" max="1" step="0.005" value="0">
+</footer>
 <script type="module">
 import * as THREE from './vendor/three.module.js';
 import {loadGlbModel,instantiate} from './arena-glb.js';
-import {configureTripo} from './arena-tripo.js';
-const scene=new THREE.Scene();scene.background=new THREE.Color('#b9c1c7');
-scene.add(new THREE.HemisphereLight('#fff6e5','#687784',2));const sun=new THREE.DirectionalLight('#fff4df',2.4);sun.position.set(-3,7,5);scene.add(sun);
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.append(renderer.domElement);
+import {configureTripo,TRIPO_CHARS,tripoUrl,tripoExpression,updateSway} from './arena-tripo.js';
+import {CHARACTERS} from './arena-roster.js';
+const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
+const scene=new THREE.Scene(),pivot=new THREE.Group();
+scene.add(pivot,new THREE.HemisphereLight('#fff6dc','#5f8aa0',1.5));
+const sun=new THREE.DirectionalLight('#fff3d6',2.1);sun.position.set(-10,22,14);scene.add(sun);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(30,1,.1,80);
-const params=new URLSearchParams(location.search);
-const model=await loadGlbModel('models/'+(params.get('m')||'swordsman')+'.glb');
-const tripo=params.get('m')==='tripo-pirate',ch=instantiate(model,{preserveMaterials:tripo,ink:tripo?.002:.022});if(tripo)configureTripo(ch);const pivot=new THREE.Group();pivot.add(ch.root);scene.add(pivot);
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:'#a4afb5',roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.025;scene.add(floor);scene.add(new THREE.GridHelper(20,20,'#6c7c85','#92a0a8'));
-const who=document.querySelector('#who');for(const [id,n] of [['tripo-pirate','Tripo 剑士'],['swordsman','红帆'],['guardian','蓝潮'],['brawler','铁拳'],['gunner','火哨'],['cook','灶火'],['stormcaller','云雀']]){const o=document.createElement('option');o.value=id;o.textContent=n;who.append(o);}
-who.value=params.get('m')||'swordsman';who.onchange=()=>{const u=new URL(location.href);u.searchParams.set('m',who.value);location.href=u.toString();};
-const holder=document.querySelector('#clips');
-for(const name of Object.keys(ch.actions)){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{auto=false;paused=false;document.querySelector('#pause').textContent='暂停';ch.play(name,{restart:true,loop:true});mark(name);};holder.append(b);}
-const mark=n=>[...holder.children].forEach(b=>b.classList.toggle('on',b.textContent===n));
-let auto=false,paused=false;document.querySelector('#auto').onclick=()=>{auto=!auto;paused=false;};
-const frame=document.querySelector('#frame'),pause=document.querySelector('#pause');
-pause.onclick=()=>{paused=!paused;pause.textContent=paused?'播放':'暂停';};
-frame.oninput=()=>{auto=false;paused=true;pause.textContent='播放';const name=ch.current.getClip().name;ch.mixer.stopAllAction();ch.play(name,{restart:true,fade:0});ch.current.time=Number(frame.value)*ch.current.getClip().duration;ch.update(0);render();};
-const angle=document.querySelector('#angle');
-addEventListener('keydown',e=>{const yaw={ArrowLeft:-Math.PI/2,ArrowRight:Math.PI/2,ArrowUp:Math.PI,ArrowDown:0}[e.code];if(yaw!==undefined){e.preventDefault();angle.value=String(yaw);render();}});
-const sequence=['idle','walk','run','jump','fall','land','attack_a','attack_b','heavy','dash','shoot','skill','guard','hurt','carry','grab'];let si=0,sTime=0;
-ch.play(params.get('clip')||'idle');mark(params.get('clip')||'idle');
-window.__glb={ch,THREE,camera,seek(name,t){ch.mixer.stopAllAction();const a=ch.actions[name];a.reset().play();a.time=t;ch.mixer.update(0);},snap(){return renderer.domElement.toDataURL('image/png');},render};
-function render(){
-  const a=Number(angle.value);pivot.rotation.y=a;
-  camera.aspect=innerWidth/innerHeight;const zoom=params.get('zoom');if(zoom){camera.position.set(0,3.4,4.2);camera.lookAt(0,3.1,0);}else{camera.position.set(0,2.9,11.5);camera.lookAt(0,1.85,0);}
-  renderer.setSize(innerWidth,innerHeight);camera.updateProjectionMatrix();renderer.render(scene,camera);
-  document.querySelector('#info').textContent=`${renderer.info.render.triangles.toLocaleString()} 三角形 · ${renderer.info.render.calls} 次绘制 · 动作：${ch.current?._clip?.name||''}`;
+const legacy=params.get('m')||'tripo-pirate',id=legacy.replace(/^tripo-/,'').replace(/^pirate$/,'swordsman');
+const tripo=legacy.startsWith('tripo-'),cfg=TRIPO_CHARS[id];
+for(const [key,c] of Object.entries(CHARACTERS)){
+  const value=tripo?'tripo-'+(key==='swordsman'?'pirate':key):key;
+  $('who').add(new Option(c.name+' · '+c.title,value));
 }
+$('who').value=legacy;
+$('who').onchange=()=>{params.set('m',$('who').value);location.search=params;};
+const model=await loadGlbModel(tripo?tripoUrl(cfg):'models/'+id+'.glb');
+const ch=instantiate(model,{preserveMaterials:tripo,ink:tripo?.0034:.022,inkSkip:n=>/^Tripo(Eyes|Blush|Brow|Mouth|Tear)/.test(n)});
+if(tripo)configureTripo(ch,cfg);pivot.add(ch.root);
+const names={idle:'待机',walk:'行走',run:'奔跑',jump:'起跳',fall:'下落',land:'落地',attack_a:'一段攻击',attack_b:'二段攻击',attack_c:'三段终结',upper:'上挑',slam:'空中下砸',brake:'急停',stagger:'重受击',heavy:'重击',dash:'冲刺',shoot:'远攻',skill:'技能',ult:'必杀',guard:'格挡',hurt:'受击',carry:'举起',grab:'抓取',knock:'击飞',throw:'投掷',toss:'抛箱',climb:'爬梯',climbTop:'翻上平台',carry_walk:'负重移动'};
+const list=Object.keys(ch.actions),clips=$('clips'),angle=$('angle'),pause=$('pause'),frame=$('frame');
+for(const name of list)clips.add(new Option(names[name]||name,name));
+const moods={normal:{},attack:{brows:'angry',mouth:'shout'},guard:{brows:'angry',mouth:'grit'},hurt:{eyes:'hurt',mouth:'shout'},happy:{eyes:'closed',mouth:'grin'},low:{brows:'sad',mouth:'frown',tear:true}};
+if(!tripo)$('emotion').parentNode.hidden=true;
+let auto=false,paused=false,elapsed=0,zoom=params.get('zoom')==='1',yaw=.35;
+const togglePause=value=>{paused=value;if(ch.current)ch.current.paused=value;pause.textContent=paused?'播放':'暂停';};
+const toggleAuto=value=>{auto=value;$('auto').classList.toggle('on',auto);};
+function setClip(name){
+  clips.value=name;elapsed=0;togglePause(false);
+  ch.play(name,{restart:true,loop:true,fade:.08});
+}
+setClip(ch.actions[params.get('clip')]?params.get('clip'):'idle');
+clips.onchange=()=>{toggleAuto(false);setClip(clips.value);};
+$('auto').onclick=()=>{toggleAuto(!auto);togglePause(false);};
+pause.onclick=()=>togglePause(!paused);
+frame.oninput=()=>{toggleAuto(false);togglePause(true);ch.update(.1);ch.pose(clips.value,Number(frame.value)*ch.current.getClip().duration);};
+$('zoom').onclick=()=>{zoom=!zoom;params.set('zoom',zoom?'1':'0');history.replaceState(null,'','?'+params);};
+angle.onchange=()=>yaw=Number(angle.value);
+addEventListener('keydown',e=>{
+  if(/INPUT|SELECT/.test(e.target.tagName))return;
+  const a={ArrowLeft:-Math.PI/2,ArrowRight:Math.PI/2,ArrowUp:Math.PI,ArrowDown:0}[e.code];
+  if(a!==undefined){e.preventDefault();angle.value=String(a);yaw=a;}
+});
+const canvas=renderer.domElement;
+let drag=null;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,yaw};};
+canvas.onpointermove=e=>{if(!drag)return;yaw=drag.yaw+(e.clientX-drag.x)*.012;angle.value='custom';};
+canvas.onlostpointercapture=()=>drag=null;
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshBasicMaterial({color:'#071c2b',transparent:true,opacity:.42}));
+shadow.rotation.x=-Math.PI/2;shadow.scale.y=.58;scene.add(shadow);
+const eye=new THREE.Vector3(),target=new THREE.Vector3();
+function render(){
+  pivot.rotation.y=yaw;shadow.visible=!zoom;
+  const name=clips.value,mood=$('emotion').value;
+  const action=['attack_a','attack_b','attack_c','upper','slam','heavy','skill','ult','shoot','dash'].includes(name);
+  const face=tripoExpression({striking:action,attackTime:+action,guarding:name==='guard',hurt:name==='hurt'||name==='stagger'||name==='knock',blink:elapsed%3.8>3.66});
+  ch.drawFace?.(mood==='auto'?face:moods[mood]);
+  if(zoom&&ch.tripoLook?.head){
+    ch.tripoLook.head.getWorldPosition(eye);
+    target.copy(eye);target.y+=id==='cook'?.37:id==='gunner'?.16:.08;
+  }else target.set(0,zoom?3.05:1.92,0);
+  const distance=zoom?(id==='brawler'?5.2:4.3):(innerHeight<540?12.4:10.3);
+  camera.position.copy(target);camera.position.y+=zoom?.06:.65;
+  camera.position.z+=distance*Math.max(1,(zoom?.74:.57)/camera.aspect);
+  camera.lookAt(target);renderer.render(scene,camera);
+  $('zoom').textContent=zoom?'查看全身':'面部特写';
+}
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+resize();addEventListener('resize',resize);
+window.__glb={ch,THREE,camera,seek(name,t){setClip(name);ch.pose(name,t);togglePause(true);},snap(){return canvas.toDataURL('image/png');},render};
 const clock=new THREE.Clock();
-renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);if(auto&&!paused){sTime+=dt;if(sTime>1.6){sTime=0;si=(si+1)%sequence.length;ch.play(sequence[si],{loop:true,restart:true});mark(sequence[si]);}}if(!paused){ch.update(dt);frame.value=ch.current.time/ch.current.getClip().duration;}render();});
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  if(!paused){
+    elapsed+=dt;if(auto&&elapsed>Math.max(1.5,ch.current.getClip().duration))setClip(list[(clips.selectedIndex+1)%list.length]);
+    ch.update(dt);if(tripo)updateSway(ch,dt,elapsed);frame.value=ch.current.time/ch.current.getClip().duration;
+  }
+  render();
+});
 </script></html>
