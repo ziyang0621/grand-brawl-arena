@@ -373,7 +373,7 @@ body.brawl #callout{top:112px}
 #splash b{display:block;font:italic 1000 min(8.7vw,17vh)/1.28 "PingFang SC",system-ui,sans-serif;-webkit-text-stroke:.1em #160d18;paint-order:stroke fill;text-shadow:.035em .08em 0 #160d18,.055em .115em 0 var(--a);letter-spacing:-.045em}
 #cinedim.on:before{background:repeating-linear-gradient(var(--tilt),transparent 0 9px,#ffeab733 10px 11px,transparent 12px 21px),radial-gradient(ellipse,var(--c) 30%,#120d1b 85%);mask-image:radial-gradient(ellipse,transparent 41%,#0009 98%)}
 #cinedim[data-fighter=stormcaller]:before,#cinedim[data-fighter=guardian]:before{background:repeating-conic-gradient(from var(--tilt),var(--c) 0deg 4deg,var(--a) 4.1deg 4.5deg,#130e22 4.6deg 9deg)}
-#cineChain{position:absolute;right:6%;bottom:19%;font:italic 1000 min(5.5vw,11vh)/1 system-ui;letter-spacing:-.05em;color:var(--a);-webkit-text-stroke:.11em #120d19;paint-order:stroke fill;filter:drop-shadow(0 .08em 0 #080511);transform:rotate(-8deg)}
+#cineChain{position:absolute;right:5%;bottom:12.5%;font:italic 1000 min(5.5vw,11vh)/1 system-ui;letter-spacing:-.05em;color:var(--a);-webkit-text-stroke:.11em #120d19;paint-order:stroke fill;filter:drop-shadow(0 .08em 0 #080511);transform:rotate(-8deg)}
 #cineChain.finish{color:#fff6d7;text-shadow:3px 4px var(--c)}
 body.cinematic :is(header,footer,.utility-controls,#callout,#bubbles,#alerts,#touchPad,.hud,#brawlHud,#tourScore,#cutin,.combo,#powerHint){visibility:hidden}
 

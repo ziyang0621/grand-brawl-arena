@@ -1,8 +1,21 @@
 // Deterministic gameplay shared by the browser and headless regression tests.
 import {ventState,CHARACTERS,DEFAULT_CHARS,characterOf,STAGES,stageOf,laddersOf,zoneAt} from './arena-roster.js';
+import {HOLD_TIME,holdState,heldPlace,throwTimes,releaseAt} from './arena-throws.js';
 import {treasureSpots,boostCaptain,trackHit} from './arena-tour.js';
+import {hitReaction,setFlinch} from './arena-flinch.js';
 export const STEP = 1 / 120;
 export const GRAVITY = 22;
+// A knocked-down fighter stays on the floor at least DOWN_TIME; the last RISE_TIME of it is the get-up, which nothing can hit.
+export const DOWN_TIME=.55,RISE_TIME=.34;
+// `floored` counts the landings of one knockdown (a floor grab and throw belongs to the same one). The get-up, and everything after the second
+// landing, is safe from every attack, also from multi-hit moves that ignore the ordinary immunity after a hit.
+const downSafe=p=>p.hp>0&&p.knocked>0&&p.grounded&&(p.floored>1||p.floored>0&&p.knocked<=RISE_TIME);
+function landDown(p,dt){
+  if(p.freed){p.freed=false;p.knocked=Math.min(p.knocked,dt);return;}   // broke a grab or saved himself at the edge: lands on his feet
+  p.knocked=Math.max(p.knocked,DOWN_TIME);p.floored=Math.min(2,(p.floored||0)+1);
+}
+// Height of the floor or deck a body falling from `y` would land on.
+export function floorUnder(stageId,x,z,y){let top=stageOf(stageId).edge&&(Math.abs(x)>EDGE.x+.28||z>EDGE.zFront+.28)?-99:0;for(const d of stageOf(stageId).platforms)if(supported(x,z,d,.28)&&d.top<=y+.45&&d.top>top)top=d.top;return top;}
 export const JUMP_SPEED = 12.5;
 // Port decks stay the default layout; other stages bring their own (see arena-roster.js).
 export const PLATFORMS=STAGES.classic.platforms;
@@ -13,7 +26,7 @@ const CLASSIC_DUEL_SPAWNS=[[-3.4,2],[3.4,2]],CLASSIC_BRAWL_SPAWNS=[[-4.5,2.5],[4
 const WIDE_DUEL_SPAWNS=[[-8.6,2.4],[8.6,2.4]],WIDE_BRAWL_SPAWNS=[[-9.8,3.6],[9.8,3.6],[-9.8,-3.2],[9.8,-3.2]];
 const CRATE_SPAWNS=[[-13.6,-6.2],[-11.4,4.2],[-7,-4],[-2,3],[4,-4],[8,4],[11.4,4.2],[13.6,-6.2],[0,6],[-4,-6]];
 export function supported(x,z,p,r=0){return Math.abs(x-p.x)<=p.w/2+r&&Math.abs(z-p.z)<=p.d/2+r;}
-export function createFighter(id,x,z,char=DEFAULT_CHARS[id===1?1:0]){return {id,team:id,char:CHARACTERS[char]?char:DEFAULT_CHARS[id===1?1:0],x,y:0,z,spawnX:x,spawnZ:z,vx:0,vy:0,vz:0,respawnTimer:0,lives:1,climbing:false,vulnTime:0,fx:x<=0?1:-1,fz:0,hp:100,grounded:true,jumps:0,jumpBuffer:0,coyote:0,attackTime:0,attackCD:0,attackType:'light',combo:0,comboWindow:0,comboQueued:false,comboInput:null,hitDone:false,landTime:0,skillTime:0,skillLevel:1,skillCD:0,energy:1,energyMax:3,bombCD:0,dodgeCD:0,dodgeTime:0,stun:0,invuln:0,hurtTime:0,hurtKind:'melee',burnTime:0,virusTime:0,blocking:false,guardPrev:false,parryWindow:0,counterWindow:0,counterId:null,rushTime:0,rushUsed:false,spicyTime:0,spicyHits:[],bootTime:0,assistRole:'auto',armor:false,knocked:0,grabbed:0,grabbedBy:null,grabbedTarget:null,grabEscape:0,grabThrow:'forward',grabHoldTime:0,carrying:null,item:null,stickyBomb:null,weapon:null,attackBoost:1,attackBoostTime:0,poisonTime:0,poisonTick:0,slowTime:0,walk:0,support:'ground'};}
+export function createFighter(id,x,z,char=DEFAULT_CHARS[id===1?1:0]){return {id,team:id,char:CHARACTERS[char]?char:DEFAULT_CHARS[id===1?1:0],x,y:0,z,spawnX:x,spawnZ:z,vx:0,vy:0,vz:0,respawnTimer:0,lives:1,climbing:false,floored:0,freed:false,vulnTime:0,fx:x<=0?1:-1,fz:0,hp:100,grounded:true,jumps:0,jumpBuffer:0,coyote:0,attackTime:0,attackCD:0,attackType:'light',combo:0,comboWindow:0,comboQueued:false,comboInput:null,hitDone:false,landTime:0,skillTime:0,skillLevel:1,skillCD:0,energy:1,energyMax:3,bombCD:0,dodgeCD:0,dodgeTime:0,stun:0,invuln:0,hurtTime:0,hurtKind:'melee',flinch:null,flinchN:0,burnTime:0,virusTime:0,blocking:false,guardPrev:false,parryWindow:0,counterWindow:0,counterId:null,rushTime:0,rushUsed:false,spicyTime:0,spicyHits:[],bootTime:0,assistRole:'auto',armor:false,knocked:0,grabbed:0,grabbedBy:null,grabbedTarget:null,grabEscape:0,grabThrow:'forward',grabHoldTime:0,flung:false,throwing:null,carrying:null,item:null,stickyBomb:null,weapon:null,attackBoost:1,attackBoostTime:0,poisonTime:0,poisonTick:0,slowTime:0,walk:0,support:'ground'};}
 // Terrain zones are world state (a copy of the stage's), so the stage can change during a match: holes open, quicksand spreads, thrown traps appear.
 const initialZones=id=>stageOf(id).zones.map((z,i)=>{const o={...z,id:z.id??'z'+i};if(z.r!==undefined)o.r0=z.r;if(z.w!==undefined){o.w0=z.w;o.d0=z.d;}return o;});
 // The stage as the simulation sees it right now: the static decks and rules plus this world's live zones.
@@ -46,7 +59,7 @@ function deflect(w,p,x,z){
   emit(w,'railHit',{id,hp:rail.hp,x:p.x,y:.78,z:p.z,side});
 }
 export function manualRush(w,p){
-  if(p.rushUsed||p.energy<1||!p.grounded||p.grabbedBy!==null||p.grabbedTarget!==null||
+  if(p.rushUsed||p.energy<1||!p.grounded||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||
     p.carrying||p.spicyTime||p.attackTime||p.knocked||p.skillTime||w.cinema||
     w.ended||w.roundOver||w.intro||w.clash||p.hp<=0||p.respawnTimer)return;
   p.energy--;p.stun=p.dodgeTime=p.hurtTime=0;p.invuln=Math.max(p.invuln,.28);p.parryWindow=0;
@@ -80,7 +93,7 @@ function springPunch(w,c,opener,owner=-1){
   emit(w,'springPunch',{x:c.x,y:c.y+.5,z:c.z,fx,fz});
   if(q)hit(w,{owner,x:c.x,z:c.z,fx,fz},q,16,12,{kind:'mimicChest'});
 }
-export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120,stageId=options.stage||'classic',spawns=spawnsFor(stageId,brawl);return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,clash:null,training:false,online:false,stock:false,ended:false,winner:null,stage:stageId,walls:freshWalls(stageId),rails:freshRails(stageId),bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...spawns[i],c),{team:teams[i],assistRole:ASSIST_ROLES.includes(options.partners?.[i])?options.partners[i]:'auto'})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],assists:[],nextAssist:0,events:[],pickups:[],pieces:makePieces(stageOf(stageId)),crates:makeCrates(stageOf(stageId)),zones:initialZones(stageId),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
+export function createWorld(options={}){const chars=options.chars||DEFAULT_CHARS,brawl=chars.length>2,teams=options.teams||chars.map((_,i)=>i),bestOf=options.bestOf||1,roundTime=options.roundTime||120,stageId=options.stage||'classic',spawns=spawnsFor(stageId,brawl);return {rngState:(Math.random()*4294967296)>>>0,brawl,teamMode:brawl&&new Set(teams).size<chars.length,teams,time:roundTime,roundTime,tick:0,hitStop:0,clash:null,training:false,online:false,stock:false,cpuLevel:CPU_LEVELS[options.cpuLevel]?options.cpuLevel:1,ended:false,winner:null,stage:stageId,walls:freshWalls(stageId),rails:freshRails(stageId),bestOf,roundNo:1,wins:chars.map(()=>0),intro:options.intro||0,roundOver:0,roundWinner:null,remoteInput:{x:0,z:0,guard:false},fighters:chars.slice(0,4).map((c,i)=>Object.assign(createFighter(i,...spawns[i],c),{team:teams[i],assistRole:ASSIST_ROLES.includes(options.partners?.[i])?options.partners[i]:'auto'})),bombs:[],shots:[],nextShot:0,clouds:[],props:[],cannonballs:[],assists:[],nextAssist:0,events:[],pickups:[],pieces:makePieces(stageOf(stageId)),crates:makeCrates(stageOf(stageId)),zones:initialZones(stageId),monsters:[],nextMonster:0,nextMonsterTick:3600,nextSupply:0,nextSupplyTick:3600,stageStep:0,nextBomb:0,nextCloud:0,nextProp:0,nextCannon:0,nextCannonTick:900,nextWaveTick:2400,waveWarning:0,waveTime:0,waveDir:1,wavePending:false};}
 // Also used by the legacy ?practice=items entry point. Keep the dummy in
 // range of all six ultimates and the mimic away from the opening strike.
 export function prepareFullPractice(w){
@@ -168,10 +181,10 @@ export function predictBomb(w,b){
 }
 export function jump(p,input={}){
   if(p.spicyTime)return;
-  if(p.hp<=0||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillTime>0)return;
+  if(p.hp<=0||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillTime>0)return;
   if(p.knocked>0&&!p.grounded&&!p.edgeSave&&p.hp>0&&p.y>-2.6&&(Math.abs(p.x)>EDGE.x||p.z>EDGE.zFront)){
     // Over the edge but not yet gone: one emergency hop back toward the floor.
-    p.edgeSave=true;p.vy=11.5;p.vx=Math.abs(p.x)>EDGE.x?-Math.sign(p.x)*7:p.vx;p.vz=p.z>EDGE.zFront?-7:p.vz;p.knocked=Math.max(p.knocked,.5);p.edgeSaved=(p.edgeSaved||0)+1;return;
+    p.edgeSave=true;p.vy=11.5;p.vx=Math.abs(p.x)>EDGE.x?-Math.sign(p.x)*7:p.vx;p.vz=p.z>EDGE.zFront?-7:p.vz;p.knocked=Math.max(p.knocked,.5);p.freed=true;p.edgeSaved=(p.edgeSaved||0)+1;return;
   }
   if(p.knocked>0){
     if(!p.grounded&&p.vy<0&&p.poisonTime<=0&&p.virusTime<=0&&p.slowTime<=0){
@@ -234,14 +247,14 @@ function hitFeel(p,options){
   return null;
 }
 function hit(w,p,q,damage,force,options={}){
-  if(q.hp<=0||(q.invuln>0&&!options.multi)||q.respawnProtection>0)return false;
+  if(q.hp<=0||(q.invuln>0&&!options.multi)||q.respawnProtection>0||downSafe(q))return false;
   // Teammates are immune to each other's attacks, bombs and specials (but not their own).
   const striker=p.owner===undefined?p:(p.owner>=0?w.fighters[p.owner]:null);
   if(striker&&striker!==q&&striker.team!==undefined&&striker.team===q.team)return false;
   const melee=['light','dash','air','heavy','upper','slam','shieldBash','rush'].includes(options.kind);
   const separation=distance(p,q),front=separation<.3||((p.x-q.x)*q.fx+(p.z-q.z)*q.fz)/separation>=.25;
   const guarded=q.blocking&&(!melee||front);
-  if(guarded&&q.parryWindow>0&&!options.grab&&!options.guardBreak){w.hitStop=Math.max(w.hitStop,.035);p.stun=.48;p.vx*=-.35;p.vz*=-.35;q.invuln=.18;if(melee&&w.fighters.includes(p)){q.counterWindow=.45;q.counterId=p.id;p.attackTime=0;p.hitDone=true;p.comboQueued=false;}emit(w,'parry',{x:q.x,y:q.y+1.4,z:q.z,id:q.id});return true;}
+  if(guarded&&q.parryWindow>0&&!options.grab&&!options.guardBreak){w.hitStop=Math.max(w.hitStop,.035);p.stun=.48;p.vx*=-.35;p.vz*=-.35;q.invuln=.18;if(melee&&w.fighters.includes(p)){setFlinch(p,'stagger',-p.fx,-p.fz);q.counterWindow=.45;q.counterId=p.id;p.attackTime=0;p.hitDone=true;p.comboQueued=false;}emit(w,'parry',{x:q.x,y:q.y+1.4,z:q.z,id:q.id});return true;}
   if(guarded&&!options.guardBreak&&!options.grab){const reducedDamage=Math.max(1,Math.round(damage*.25));q.hp=Math.max(0,q.hp-reducedDamage);q.hurtTime=.16;q.hurtKind='guard';w.hitStop=Math.max(w.hitStop,.025);q.vx*=.2;q.vz*=.2;q.stun=.04;q.invuln=.08;emit(w,'guard',{x:q.x,y:q.y+1.4,z:q.z,id:q.id,damage:reducedDamage});emit(w,'impact',{x:q.x,y:q.y+1.1,z:q.z,force:1,kind:'guard'});emit(w,'hit',{x:q.x,y:q.y+1.2,z:q.z,damage:reducedDamage,id:q.id,guarded:true});return true;}
   const d=Math.max(.01,distance(p,q));const fx=d>.02?(q.x-p.x)/d:p.fx||1,fz=d>.02?(q.z-p.z)/d:p.fz||0;
   const brokeGuard=Boolean(guarded&&options.guardBreak);if(brokeGuard)emit(w,'guardBreak',{x:q.x,y:q.y+1.4,z:q.z,id:q.id});
@@ -260,20 +273,21 @@ function hit(w,p,q,damage,force,options={}){
     q.stickyBomb={timer,owner:p.id,passCD:.45};p.stickyBomb=null;
     emit(w,'stickyPass',{from:p.id,to:q.id,timer,x:q.x,y:q.y+2.1,z:q.z});
   }
-  dropHeld(w,q);
+  dropHeld(w,q);q.throwing=null;q.flung=false;
   clearRoute(q);q.tauntTime=0;q.spicyTime=0;q.springJump=false;
   cancelRecovery(q);
   cancelSkill(w,q);
   if(q.grabbedBy!==null){const holder=w.fighters.find(f=>f.id===q.grabbedBy);if(holder)releaseGrab(w,holder,q,false,true);}
-  q.attackTime=0;q.skillTime=0;q.hitDone=true;q.jumpBuffer=0;q.comboQueued=false;q.running=false;
+  q.freed=false;q.attackTime=0;q.skillTime=0;q.hitDone=true;q.jumpBuffer=0;q.comboQueued=false;q.running=false;
   const wasAirborne=!q.grounded&&q.y>.3;
   // Juggle damage scaling keeps a full launcher combo around a third of the bar.
   if(wasAirborne&&(q.juggle||0)>0&&!options.grab)damage*=Math.max(.45,1-.17*q.juggle);
   if(q.vulnTime>0){damage*=1.25;q.vulnTime=Math.max(0,q.vulnTime-.3);}   // a shocked fighter takes more
   const kbForce=!options.grab&&stageOf(w.stage).edge&&!w.training&&(force>=8||damage>=18)?force*1.18:force;
   q.hp=Math.max(0,q.hp-damage);q.hurtTime=.45;q.hurtKind=options.kind||'melee';if(options.kind==='bomb'||options.kind==='flameKick')q.burnTime=1.25;q.vx=fx*kbForce;q.vz=fz*kbForce;q.vy=force*.45;q.grounded=false;q.support=null;q.stun=brokeGuard?.52:.28;q.invuln=.25;
+  if(!options.grab)setFlinch(q,hitReaction(p,q,fx,fz,{kind:options.kind,force,broke:brokeGuard}),fx,fz);   // render only: where he was struck
   w.hitStop=Math.max(w.hitStop,options.grab?.08:force>=8?.075:.055,hitFeel(p,options)?.stop||0);emit(w,'impact',{x:q.x,y:q.y+1.1,z:q.z,force,kind:options.kind||'melee'});
-  if(options.grab){q.grabbed=2.2;q.grabbedBy=p.id;q.grabEscape=0;q.knocked=0;q.stun=0;q.vx=0;q.vz=0;q.vy=0;p.grabbedTarget=q.id;p.grabHoldTime=2.2;p.grabThrow='forward';}
+  if(options.grab){q.grabbed=HOLD_TIME;q.grabbedBy=p.id;q.grabEscape=0;q.knocked=0;q.stun=0;q.vx=0;q.vz=0;q.vy=0;p.grabbedTarget=q.id;p.grabHoldTime=HOLD_TIME;p.grabThrow='forward';}
   else if(force>=8||damage>=18){q.knocked=.82;emit(w,'knockdown',{x:q.x,y:q.y+1.1,z:q.z,id:q.id});}
   // Launcher and air juggle: an upper pops the target straight up, air/light hits keep it
   // floating near the attacker, and the third air hit spikes it into a ground bounce.
@@ -325,7 +339,7 @@ function awaken(w,p,manual=false){
     const force=manual?10:7;
     q.vx=(q.x-p.x)*force/d;q.vz=(q.z-p.z)*force/d;
     if(manual&&!q.blocking&&!q.armor&&!q.respawnProtection){
-      q.attackTime=0;q.comboQueued=false;q.stun=Math.max(q.stun,.22);
+      q.attackTime=0;q.comboQueued=false;q.stun=Math.max(q.stun,.22);setFlinch(q,'stagger',(q.x-p.x)/d,(q.z-p.z)/d);
     }
   }
   emit(w,'awaken',{id:p.id,x:p.x,y:p.y+.3,z:p.z});
@@ -340,7 +354,7 @@ function clashReady(p){
 }
 function repel(p,q){
   const d=distance(p,q)||1;
-  p.vx=6.5*(p.x-q.x)/d;p.vz=6.5*(p.z-q.z)/d;p.stun=.19;
+  p.vx=6.5*(p.x-q.x)/d;p.vz=6.5*(p.z-q.z)/d;p.stun=.19;setFlinch(p,'high',(p.x-q.x)/d,(p.z-q.z)/d);
   p.attackTime=0;p.hitDone=true;p.attackCD=.24;p.comboWindow=0;p.comboQueued=false;p.armor=false;
 }
 function checkClash(w,dt){
@@ -523,7 +537,7 @@ function updateCommands(w,p,dt){
 }
 
 function beginAttack(w,p,type){
-  if(w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.blocking||p.attackCD>0||p.skillTime>0)return;
+  if(w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.blocking||p.throwing||p.attackCD>0||p.skillTime>0)return;
   clearRoute(p);p.tech=null;p.tauntTime=0;
   assistAim(w,p,type==='shot'?9:4.2);
   const actual=!p.grounded&&type==='heavy'?'slam':!p.grounded&&['light','rush','shot'].includes(type)?'air':type;const chained=p.comboWindow>0&&p.attackType==='air';p.attackType=actual;p.combo=actual==='light'?(p.comboWindow>0?(p.combo+1)%3:0):0;p.airCombo=actual==='air'?(chained?Math.min(2,(p.airCombo||0)+1):0):0;p.comboWindow=actual==='light'?.9:actual==='air'?.55:0;
@@ -537,6 +551,7 @@ function beginAttack(w,p,type){
   if(actual==='upper')p.vy=5.5;
   const jabLunge=actual==='light'?characterOf(p).jab?.lunge?.[p.combo]||0:0;
   const lunge=(jabLunge||(actual==='dash'?12:actual==='rush'?9.5:actual==='shieldBash'?7:actual==='heavy'?characterOf(p).heavy?.lunge||0:0))*(p.running?1.25:1);if(lunge){p.vx=p.fx*lunge;p.vz=p.fz*lunge;}p.running=false;
+  p.swing=(p.swing||0)+1;
   emit(w,['light','air','slam','dash','upper','rush'].includes(actual)?'slash':actual,{id:p.id,char:p.char,x:p.x,y:p.y+1.1,z:p.z,fx:p.fx,fz:p.fz,combo:p.combo,airCombo:p.airCombo,attackType:actual,weapon:p.weapon});
   return true;
 }
@@ -546,18 +561,20 @@ function releaseGrab(w,holder,target,high=false,escaped=false){
   if(!holder||!target)return;
   holder.grabbedTarget=null;holder.grabHoldTime=0;
   target.grabbed=0;target.grabbedBy=null;target.grabEscape=0;
-  target.knocked=escaped?.2:.95;target.stun=escaped?0:.25;target.grounded=false;
+  target.freed=escaped;target.knocked=escaped?.2:.95;target.stun=escaped?0:.25;target.grounded=false;
   const length=Math.hypot(holder.fx,holder.fz),fx=length>.001?holder.fx/length:1,fz=length>.001?holder.fz/length:0;
   const gp=characterOf(holder).grab;
   const speed=escaped?-4:(high?4.5:10)*(gp?.speed||1);
-  target.vx=fx*speed;target.vz=fz*speed;target.vy=escaped?3:high?12:7.8;
-  target.thrownTime=escaped?0:.65;
+  target.vx=fx*speed;target.vz=fz*speed;target.vy=escaped?3:high?12:7.8;target.fx=escaped?fx:-fx;target.fz=escaped?fz:-fz;   // thrown, he looks at the thrower and lands on his back; breaking free, he turns away: the hop carries his body forward, clear of the holder
+  target.thrownTime=escaped?0:.65;target.flung=!escaped;   // nobody can catch him again before he has landed
+  if(escaped)holder.throwing=null;
   if(!escaped){holder.throwTime=.3;holder.throwHigh=high;holder.attackTime=0;holder.attackCD=Math.max(holder.attackCD,.3);}
   if(!escaped&&gp){   // each character's grab ends differently: damage on release, and the stormcaller leaves a shock
     if(gp.throwDamage&&target.hp>0){target.hp=Math.max(0,target.hp-gp.throwDamage*(holder.attackBoost||1));emit(w,'hit',{x:target.x,y:target.y+1.2,z:target.z,damage:gp.throwDamage,id:target.id});}
     if(gp.shock)target.slowTime=Math.max(target.slowTime||0,gp.shock);
   }
-  emit(w,escaped?'grabEscape':'throwHit',{x:target.x,y:target.y+1.1,z:target.z,id:target.id,holder:holder.id,high});
+  if(!escaped)w.hitStop=Math.max(w.hitStop,gp?.stop?.[high?1:0]||0);
+  emit(w,escaped?'grabEscape':'throwHit',{x:target.x,y:target.y+1.1,z:target.z,id:target.id,holder:holder.id,char:holder.char,high,fx,fz});
 }
 // Shared cleanup for being hit, losing a life, or an invalid holder/target pair.
 function dropHeld(w,p){
@@ -568,9 +585,31 @@ function dropHeld(w,p){
     emit(w,'dropHeld',{id:p.id,x:held.x,y:held.y,z:held.z});}
   p.carrying=null;
 }
-function unableToAct(w,p){return p.spicyTime>0||w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.respawnTimer>0||p.knocked>0||p.stun>0||p.skillTime>0;}
-function throwGrabbed(w,p,high=false){const target=w.fighters.find(q=>q.id===p.grabbedTarget);if(!target)return false;releaseGrab(w,p,target,high);return true;}
-function struggle(w,p){if(p.grabbedBy===null)return false;p.grabEscape=(p.grabEscape||0)+1;if(p.grabEscape>=3){const holder=w.fighters.find(f=>f.id===p.grabbedBy);releaseGrab(w,holder,p,false,true);}return true;}
+function unableToAct(w,p){return p.spicyTime>0||Boolean(p.throwing)||w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.respawnTimer>0||p.knocked>0||p.stun>0||p.skillTime>0;}
+// The button starts a short throw the holder is committed to: he stands still, the victim is carried along the character's own path (arena-throws.js)
+// and flies at `release`. From here on he cannot break free; only a blow to one of the two (or a fall) ends it early.
+function throwGrabbed(w,p,high=false){
+  if(p.throwing)return true;
+  const target=w.fighters.find(q=>q.id===p.grabbedTarget);if(!target)return false;
+  high=Boolean(high);p.throwing={t:0,held:HOLD_TIME-p.grabHoldTime,high,...throwTimes(p.char,characterOf(p).grab,high)};
+  p.vx=p.vz=0;p.running=false;p.attackTime=0;p.comboQueued=false;p.jumpBuffer=0;
+  emit(w,'throwStart',{id:p.id,target:target.id,char:p.char,high,x:p.x,y:p.y+1.4,z:p.z,fx:p.fx,fz:p.fz});return true;
+}
+function stepThrow(p,dt){
+  p.throwing.t+=dt;p.jumpBuffer=0;
+  if(p.hp<=0||p.respawnTimer>0||p.knocked>0||p.stun>0||p.throwing.t>=p.throwing.T&&p.grabbedTarget===null)p.throwing=null;
+}
+// Where the holder has him. Walls, the back of the stage and the sides of higher decks are solid for him too.
+function placeHeld(w,holder,p){
+  const at=heldPlace(holder.char,p.char,holdState(holder)),stage=stageOf(w.stage),B=stageBounds(w);let x=at.x,y=holder.y+at.y;
+  // A slam in front of a low deck lands on top of it: down at the floor its side would stop him.
+  if(holder.throwing){const r=releaseAt(holder.char,holder.throwing.high).x;for(const k of stage.platforms)if(k.top>y&&k.top<=holder.y+1.45&&!supported(holder.x,holder.z,k,.08)&&supported(holder.x+holder.fx*r,holder.z+holder.fz*r,k,.08))y=k.top;}
+  const inside=d=>stage.platforms.some(k=>y<k.top-.25&&!supported(holder.x,holder.z,k,.08)&&supported(holder.x+holder.fx*d,holder.z+holder.fz*d,k,.08));
+  while(x>.05&&inside(x))x-=.2;
+  x=Math.max(0,x);p.x=holder.x+holder.fx*x;p.z=holder.z+holder.fz*x;p.y=y;p.fx=-holder.fx;p.fz=-holder.fz;
+  if(!stage.edge)p.x=clamp(p.x,-B.x,B.x);p.z=clamp(p.z,-B.z,stage.edge?18:B.z);
+}
+function struggle(w,p){if(p.grabbedBy===null)return false;const holder=w.fighters.find(f=>f.id===p.grabbedBy);if(holder?.throwing)return true;p.grabEscape=(p.grabEscape||0)+1;if(p.grabEscape>=3)releaseGrab(w,holder,p,false,true);return true;}
 export function attack(w,p,input={}){
   if(w.clash){pressClash(w,p);return;}
   if(p.spicyTime||w.cinema||counter(w,p,false))return;
@@ -671,7 +710,7 @@ export function skill(w,p,requestedLevel=1){
   const ally=requestedLevel===1?duoPartner(w,p):null;
   if(ally&&(p.id===0||ally.id!==0))return chargePair(w,p,ally);
   if(w.clash||w.cinema)return;
-  const level=clamp(Math.floor(requestedLevel)||1,1,3);if(w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillCD>0||p.energy<level)return;
+  const level=clamp(Math.floor(requestedLevel)||1,1,3);if(w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillCD>0||p.energy<level)return;
   assistAim(w,p,6);
   const rushCancel=p.rushTime>0&&p.attackConnected&&p.attackType==='light'&&p.attackTime>0;
   const kind=characterOf(p).skill,spec=skillSpec(w,p,level),windup=(spec.targeted?.35:.25)+level*.15-(rushCancel?.12:0);
@@ -753,8 +792,8 @@ function releaseSkill(w,p){
   for(const c of w.crates)if(c.hp>0&&distance(center,c)<radius&&Math.abs(p.y-c.y)<2.5)breakCrate(w,c,2);
   for(const pc of w.pieces)if(pc.state==='standing'&&distance(center,pc)<radius+pc.r&&p.y<pc.h)hurtPiece(w,pc,damage*1.3,{owner:p.id,x:center.x,z:center.z});
 }
-export function sprint(p){if(p.spicyTime||p.hp<=0||!p.grounded||p.knocked>0||p.stun>0||p.blocking||p.carrying||p.grabbedTarget!==null||p.grabbedBy!==null||p.skillTime>0)return;p.running=true;}
-export function dodge(p){if(p.spicyTime||p.dodgeCD>0||p.knocked>0||p.stun>0||p.hp<=0||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillTime>0||p.poisonTime>0||p.virusTime>0||p.slowTime>0)return;const burst=p.terrain==='quicksand'?7:12;p.dodgeCD=1.2;p.dodgeTime=.18;p.invuln=.24;p.vx=p.fx*burst;p.vz=p.fz*burst;}
+export function sprint(p){if(p.spicyTime||p.hp<=0||!p.grounded||p.knocked>0||p.stun>0||p.blocking||p.carrying||p.throwing||p.grabbedTarget!==null||p.grabbedBy!==null||p.skillTime>0)return;p.running=true;}
+export function dodge(p){if(p.spicyTime||p.dodgeCD>0||p.knocked>0||p.stun>0||p.hp<=0||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillTime>0||p.poisonTime>0||p.virusTime>0||p.slowTime>0)return;const burst=p.terrain==='quicksand'?7:12;p.dodgeCD=1.2;p.dodgeTime=.18;p.invuln=.24;p.vx=p.fx*burst;p.vz=p.fz*burst;}
 const LOOT={barrel:['bomb','bomb','sticky','poison','virus','slow'],crate:['meat','meat','beer','bomb','sticky'],chest:['sword','assist','beer','meat','assist']};
 // Loot lands on whatever floor is under the break: a deck top if the container was up there.
 function floorAt(stage,x,z,y){let top=0;for(const d of stage.platforms)if(supported(x,z,d,-.1)&&d.top<=y+.5&&d.top>top)top=d.top;return top;}
@@ -810,11 +849,11 @@ function updateCrates(w,dt){
 // CPU decisions fire on their own jittered timers (from a seeded stream) rather than a shared global beat,
 // so no seat gets to act first in every exchange.
 function rnd(w){w.rngState=(Math.imul(w.rngState||12345,1664525)+1013904223)>>>0;return w.rngState/4294967296;}
-function due(w,p,period){
+function due(w,p,period,pace=1){
   p.aiClock??={};const k=period;
   if(p.aiClock[k]===undefined)p.aiClock[k]=w.tick+Math.floor(rnd(w)*period);
   if(w.tick<p.aiClock[k])return false;
-  p.aiClock[k]=w.tick+Math.round(period*(.6+rnd(w)*.8));return true;
+  p.aiClock[k]=w.tick+Math.round(period*pace*(.6+rnd(w)*.8));return true;
 }
 // ---- CPU vertical navigation: reach a deck by ladder or by (double) jumping at its edge ----
 function deckUnder(stage,x,z,y){let best=null;for(const d of stage.platforms)if(supported(x,z,d,-.1)&&d.top<=y+.5&&(!best||d.top>best.top))best=d;return best;}
@@ -864,24 +903,143 @@ function climbTo(w,p,goal){
 function refuge(w,p){const stage=stageOf(w.stage);let best=null,bd=Infinity;for(const d of stage.platforms){if(d.top<1||d.top>4)continue;const e=edgeOf(d,p.x,p.z),dd=Math.hypot(e.x-p.x,e.z-p.z);if(dd<bd){bd=dd;best=d;}}return bd<11?best:null;}
 // A kiter's U is a fast ranged shot (gunner, storm caller): the CPU keeps its distance and fires it, instead of walking into melee.
 const isKiter=p=>{const h=characterOf(p).heavy;return Boolean(h?.melee===false&&h.projectile&&h.projectile.speed>=12&&!h.projectile.boomerang);};
+// ---- CPU difficulty. The levels differ in behaviour only: damage, health and speed are the same for everyone. ----
+// shots: how many more of every five shots it blocks; guard: raise the guard against a swing; keep: hold it for the next one; parry: time it exactly; evade: roll out of a guard breaker, grab or special;
+// punish: strike back in the gap after a block; scramble: share of those odds left right after being hurt (so combos stay possible); mash: seconds between presses in a hold, and will: whether it struggles at all;
+// tech: landing roll; hop: emergency hop at the edge; read: extra guard for every repeat of the same move; pace: time between attacks; rest: length of its retreats.
+export const CPU_LEVELS=[
+  {name:'简单',shots:-1,guard:.10,keep:.35,parry:0,evade:.05,scramble:0,punish:0,will:.35,mash:.55,tech:.10,hop:.35,read:0,pace:1.5,rest:1.25,string:0,react:[9,18]},
+  {name:'普通',shots:0,guard:.45,keep:.70,parry:.06,evade:.30,scramble:.45,punish:.3,will:.75,mash:.34,tech:.40,hop:.7,read:.08,pace:1,rest:1,string:0,react:[6,14]},
+  {name:'困难',shots:1,guard:.74,keep:.92,parry:.13,evade:.55,scramble:.95,punish:.55,will:1,mash:.2,tech:.75,hop:.95,read:.09,pace:.75,rest:.6,string:.45,react:[3,9]}
+];
+const cpuLevel=(w,p)=>CPU_LEVELS[p.cpuLevel??w.cpuLevel]||CPU_LEVELS[1];
+const isCpu=(w,p)=>!w.online&&!w.training&&(p.id!==0||w.autoplay);
+const ticks=s=>Math.round(s/STEP);
+// How far a swing can still connect, including the attacker's own lunge.
+function swingReach(f){
+  const hv=f.attackType==='heavy'?characterOf(f).heavy:null;
+  if(hv)return hv.melee===false?0:(hv.reach||2.85)+.5;
+  if(f.tech)return 3.9;
+  return ({light:f.weapon==='sword'?3.3:2.5,dash:4.2,rush:3.8,grab:2.2,upper:2.9,shieldBash:3.6,slam:3.2,air:3})[f.attackType]??2.8;
+}
+const breaksGuard=f=>['heavy','slam','shieldBash','grab'].includes(f.attackType)||f.attackType==='light'&&characterOf(f).jab?.breakGuard===f.combo;
+// A roll covers about 2.6 units: it must stay inside the arena and clear of open water and quicksand.
+function clearRoll(w,p,x,z){
+  const B=stageBounds(w),stage=dynStage(w);
+  if(Math.abs(p.x+x*2.6)>B.x-.4||Math.abs(p.z+z*2.6)>B.z-.4)return false;
+  return [.7,1.4,2.1,2.8].every(k=>!['water','quicksand'].includes(zoneAt(stage,p.x+x*k,p.z+z*k)?.kind));
+}
+// Past the threat to either side, else straight back, else through it. Null when every way is worse than staying.
+function rollAway(w,p,from,backFirst=false){
+  const d=distance(p,from)||1,ax=(p.x-from.x)/d||0,az=(p.z-from.z)/d||0,side=rnd(w)<.5?1:-1,back=[ax,az],sides=[[-az*side,ax*side],[az*side,-ax*side]];
+  return [...(backFirst?[back,...sides]:[...sides,back]),[-ax,-az]].find(([x,z])=>(x||z)&&clearRoll(w,p,x,z))||null;
+}
+function cpuDodge(w,p,from){
+  const way=p.dodgeCD>0?null:rollAway(w,p,from);if(!way)return false;
+  const before=[p.fx,p.fz];[p.fx,p.fz]=way;dodge(p);
+  if(p.dodgeTime>0)return true;
+  [p.fx,p.fz]=before;return false;
+}
+// One decision per swing, taken when it starts and carried out a few ticks later: a guess like a person's, not a reaction to the exact contact frame.
+function defend(w,p){
+  const L=cpuLevel(w,p),c=p.cpu??={seen:{}};
+  if(c.plan?.act==='guard'&&p.hurtKind==='guard'&&p.hurtTime>.1){   // it just blocked: stay behind the guard for the next blow of the string
+    const plan=c.plan;
+    if(p.hurtTime>.15){if(!plan.fresh)plan.blocks=(plan.blocks||0)+1;plan.fresh=true;plan.end=w.tick+26;}
+    if(p.stun>0)return {x:0,z:0,guard:true};
+    if(plan.fresh){   // the gap after a block: strike into it, or wait for the next blow. The longer the string, the less patience.
+      plan.fresh=false;
+      if(rnd(w)<Math.min(.9,L.punish+L.punish*.35*(plan.blocks-1))){c.strike=w.tick+12;c.plan=null;return {x:0,z:0};}
+    }
+  }
+  if(c.strike){
+    const f=nearestFoe(w,p,1.4),late=w.tick>c.strike;
+    if(late||p.stun>0||p.knocked>0)c.strike=0;
+    else if(!p.blocking&&p.attackCD<=0&&p.attackTime<=0&&f&&distance(p,f)<2.4){
+      c.strike=0;faceTarget(p,f);
+      if(rnd(w)<L.string)battleInput(w,p,'KeyJ');else attack(w,p);
+      return {x:0,z:0};
+    }
+  }
+  if(p.attackTime>0||p.carrying||p.grabbedTarget!==null||p.stickyBomb||p.y>.6&&!p.grounded||p.dodgeTime>0||p.stun>0){c.plan=null;return null;}
+  for(const f of w.fighters){
+    if(f.team===p.team||f.hp<=0)continue;
+    const spec=f.pendingSkill;
+    if(!spec)c.seen['s'+f.id]=undefined;
+    else if(c.seen['s'+f.id]===undefined)c.seen['s'+f.id]=rnd(w)<L.evade;
+    else if(c.seen['s'+f.id]&&f.skillWindup<.13&&distance(p,{x:spec.cx??f.x,z:spec.cz??f.z})<spec.radius+.3){
+      c.seen['s'+f.id]=false;
+      if(cpuDodge(w,p,{x:spec.cx??f.x,z:spec.cz??f.z}))return {x:0,z:0};
+    }
+    if(!(f.attackTime>0)||f.hitDone||c.seen[f.id]===f.swing)continue;
+    const d=distance(p,f);
+    if(d>swingReach(f)||Math.abs(p.y-f.y)>1.6||d>.8&&((p.x-f.x)*f.fx+(p.z-f.z)*f.fz)/d<.2)continue;
+    c.seen[f.id]=f.swing;
+    // Repeating one move teaches the CPU to expect it.
+    c.repeat=c.last===f.attackType&&w.tick-c.lastTick<ticks(4)?Math.min(5,(c.repeat||0)+1):0;c.last=f.attackType;c.lastTick=w.tick;
+    const odds=(p.hurtTime>0&&p.hurtKind!=='guard'?L.scramble:1)*(w.brawl?.8:1),holding=c.plan?.act==='guard',strong=breaksGuard(f);
+    const at=w.tick+Math.round(L.react[0]+rnd(w)*(L.react[1]-L.react[0])),end=w.tick+ticks(Math.max(0,f.attackTime-contactThreshold(f)))+16;
+    if(strong){
+      if(rnd(w)<Math.min(.8,L.evade+L.read*c.repeat)*odds)c.plan={act:'dodge',foe:f.id,at,end};
+      else if(!holding&&rnd(w)<L.guard*.4*odds)c.plan={act:'guard',foe:f.id,at,end};   // the wrong guess: a guard breaker goes through
+    }else{
+      const chance=Math.min(.85,holding?L.keep:L.guard+L.read*c.repeat)*odds;
+      if(rnd(w)<chance)c.plan={act:'guard',foe:f.id,at:holding?w.tick:at,end:end+8,parry:!holding&&rnd(w)<L.parry};
+      else if(holding)c.plan=null;
+    }
+  }
+  const plan=c.plan;if(!plan)return null;
+  if(w.tick>plan.end){
+    c.plan=null;
+    if(plan.blocks&&rnd(w)<L.punish)c.strike=w.tick+12;
+    return null;
+  }
+  if(w.tick<plan.at)return null;
+  const f=w.fighters[plan.foe];
+  if(plan.act==='dodge'){c.plan=null;return cpuDodge(w,p,f)?{x:0,z:0}:null;}
+  if(!plan.parry)p.guardPrev=true;   // an ordinary block: no parry window
+  faceTarget(p,f);
+  return {x:0,z:0,guard:true};
+}
+// Held: press attack to break free, as a player does. A quick throw still beats every level.
+function cpuStruggle(w,p){
+  const L=cpuLevel(w,p),c=p.cpu??={seen:{}};c.plan=null;
+  c.hold??={will:rnd(w)<L.will,next:w.tick+ticks(L.mash*(.8+rnd(w)*.6))};
+  if(c.hold.will&&w.tick>=c.hold.next){c.hold.next=w.tick+ticks(L.mash*(.7+rnd(w)*.6));struggle(w,p);}
+}
+// Knocked down: hop back at the edge, or roll as the ground arrives.
+function cpuTumble(w,p){
+  const L=cpuLevel(w,p),c=p.cpu??={seen:{}};c.plan=null;
+  c.fall??={tech:rnd(w)<L.tech,hop:rnd(w)<L.hop};
+  if(p.grounded||p.hp<=0)return;
+  if(Math.abs(p.x)>EDGE.x||p.z>EDGE.zFront){if(c.fall.hop&&p.vy<0&&p.y<-.3)jump(p);return;}
+  if(!c.fall.tech||p.vy>=0||p.recoveryBuffer>0||p.spiked)return;
+  const gap=p.y-floorAt(stageOf(w.stage),p.x,p.z,p.y);
+  if(gap>-p.vy*.12)return;
+  const way=rollAway(w,p,nearestFoe(w,p)||{x:0,z:0},true);
+  if(way)jump(p,{x:way[0],z:way[1]});
+}
 function ai(w,p,q){
+  if(p.cpu)p.cpu.hold=p.cpu.fall=null;   // on its feet again: the next hold or fall is a new decision
   // The first opponent telegraphs an opening and leaves a regular recovery window.
   if(w.tourLeg===0&&p.id===1&&w.tick%330<105&&!p.spicyTime)return {x:0,z:0};
   if(w.training)return {x:0,z:0};
   if(p.spicyTime>0)return {x:q.x-p.x,z:q.z-p.z};
   if(p.skillTime>0)return {x:0,z:0};
   if(p.counterWindow>0&&p.counterWindow<.27&&counter(w,p,false))return {x:0,z:0};
+  const L=cpuLevel(w,p),block=defend(w,p);if(block)return block;
+  if(p.dodgeTime>0)return {x:0,z:0};   // a roll is committed, for a CPU as for a player
   const B=stageBounds(w);
   const d=distance(p,q);faceTarget(p,q);
   const isRanged=isKiter(p),foeKiter=isKiter(q),hv=characterOf(p).heavy||{},jReach=2.1;   // kiters (gunner, storm caller) fight with their ranged U; everyone else works the range between J and U
   // PS2 Grand Battle rhythm: engage -> reset to midrange / scramble for crates & items -> re-engage, instead of gluing chest-to-chest forever.
   // Against a ranged kiter who is already running away, melee fighters stay on them once they close the gap rather than backing into bullet range.
-  if(q.knocked>0&&!p.sawKnock){p.sawKnock=true;if(!foeKiter&&d<5.5)p.breatherUntil=w.tick+Math.round((1.5+rnd(w)*1.1)/STEP);}else if(q.knocked<=0)p.sawKnock=false;
+  if(q.knocked>0&&!p.sawKnock){p.sawKnock=true;if(!foeKiter&&d<5.5)p.breatherUntil=w.tick+Math.round((1.5+rnd(w)*1.1)*L.rest/STEP);}else if(q.knocked<=0)p.sawKnock=false;
   // Being pinned against a wall while retreating must not queue another retreat.
   if((p.breatherUntil||0)>w.tick)p.closeTicks=0;
-  else if(!foeKiter&&d<3.1&&Math.abs(p.y-q.y)<1.4&&q.hp>0){p.closeTicks=(p.closeTicks||0)+1;if(p.closeTicks>=210){p.closeTicks=0;p.breatherUntil=w.tick+Math.round(((hv.projectile?1.5:1.0)+rnd(w)*(hv.projectile?1.0:.5))/STEP);}}
+  else if(!foeKiter&&d<3.1&&Math.abs(p.y-q.y)<1.4&&q.hp>0){p.closeTicks=(p.closeTicks||0)+1;if(p.closeTicks>=210){p.closeTicks=0;p.breatherUntil=w.tick+Math.round(((hv.projectile?1.5:1.0)+rnd(w)*(hv.projectile?1.0:.5))*L.rest/STEP);}}
   else p.closeTicks=Math.max(0,(p.closeTicks||0)-2);
-  if(!foeKiter&&p.combo===2&&p.attackConnected&&p.attackTime>0&&p.attackTime<.07&&!p.comboBacked){p.comboBacked=true;if(rnd(w)<(hv.projectile?.65:.45))p.breatherUntil=Math.max(p.breatherUntil||0,w.tick+Math.round(((hv.projectile?1.1:.8)+rnd(w)*.6)/STEP));}
+  if(!foeKiter&&p.combo===2&&p.attackConnected&&p.attackTime>0&&p.attackTime<.07&&!p.comboBacked){p.comboBacked=true;if(rnd(w)<(hv.projectile?.65:.45))p.breatherUntil=Math.max(p.breatherUntil||0,w.tick+Math.round(((hv.projectile?1.1:.8)+rnd(w)*.6)*L.rest/STEP));}
   else if(p.attackTime<=0)p.comboBacked=false;
   const breather=p.y<.5&&(p.breatherUntil||0)>w.tick&&!q.pendingSkill;
   const hazards=[...w.clouds.filter(c=>c.life>0&&Math.abs(p.y+1-c.y)<2.8),
@@ -958,7 +1116,7 @@ function ai(w,p,q){
     return away>.05?{x:(p.x-cx)/away,z:(p.z-cz)/away}:{x:-p.fx,z:-p.fz};
   }
   // Raise the guard against some incoming shots (not all: a CPU should still be worth shooting).
-  const incoming=w.shots.find(sh=>sh.owner!==p.id&&(sh.id+p.id)%5<(hv.projectile?2:3)&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&distance(sh,p)>1.2&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
+  const incoming=w.shots.find(sh=>sh.owner!==p.id&&(sh.id+p.id)%5<(hv.projectile?2:3)+L.shots&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&distance(sh,p)>1.2&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
   if(incoming&&p.grounded&&p.attackTime<=0)return {x:0,z:0,guard:true};
   // Decisions use visible fighters/items only, and share the player's action rules.
   if(p.grabbedTarget!==null){if(p.grabHoldTime<1.6)attack(w,p);return {x:p.fx*.5,z:p.fz*.5};}
@@ -1005,7 +1163,7 @@ function ai(w,p,q){
     else if(!isRanged&&!foeKiter&&p.y<.5&&d<3.4&&d>1.4&&((w.tick+p.id*53)%180)<75){const side=p.id%2?1:-1;return {x:-p.fx*.85-p.fz*.4*side,z:-p.fz*.85+p.fx*.4*side};}
   }
   if(breather){p.running=false;const minD=hv.projectile?5.8:4.3,maxD=hv.projectile?7.6:5.6,back=d<minD?-1:d>maxD?.35:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.65*side,z:p.fz*back+p.fx*.65*side};}   // reset to midrange & circle
-  if(d<3.5&&p.grounded&&w.tick>300&&due(w,p,480)&&p.energy>=1){
+  if(d<3.5&&p.grounded&&w.tick>300&&due(w,p,480,L.pace)&&p.energy>=1){
     const partner=duoPartner(w,p);
     // Let the human decide when to spend the pair's energy.
     if(partner?.id!==0)skill(w,p,partner?1:Math.min(3,Math.floor(p.energy)));
@@ -1014,29 +1172,33 @@ function ai(w,p,q){
   if(!isRanged&&q.y>p.y+.6&&q.grounded&&d>1.4){const D=deckUnder(stageDef,q.x,q.z,q.y);if(D){const mv=climbTo(w,p,D);if(mv)return mv;}}
   if(q.y>p.y+.6&&q.grounded&&p.grounded)jump(p);
   // Grand Battle CPUs press: chain the light string whenever the previous hit landed.
-  if(p.comboWindow>0&&p.attackConnected&&!p.comboQueued&&p.attackType==='light'&&p.combo<2&&d<2.6)attack(w,p);
+  if(p.route==='J'||p.route==='JJ'){   // a started string: carry on only while it lands, and finish with U
+    if(p.attackConnected&&p.attackTime>0&&!p.nextMoves.length&&d<3.2)battleInput(w,p,p.route==='J'?'KeyJ':'KeyU');
+  }
+  else if(p.comboWindow>0&&p.attackConnected&&!p.comboQueued&&p.attackType==='light'&&p.combo<2&&d<2.6)attack(w,p);
   // Chase a launched opponent: jump after it, then keep pressing air attacks.
   if((q.juggle||0)>0&&!q.grounded&&d<2.6){if(p.grounded&&q.y>1.2&&p.attackTime<=0)jump(p);else if(!p.grounded&&!p.comboQueued&&due(w,p,6))attack(w,p);}
-  const level=Math.abs(p.y-q.y)<1.4&&w.tick>180;
-  if(d<(isRanged?2.4:jReach+.2)&&level&&due(w,p,20)){
+  const level=Math.abs(p.y-q.y)<1.4&&w.tick>180&&!(p.route&&p.attackTime>0);   // a plain press would break a string off
+  if(d<(isRanged?2.4:jReach+.2)&&level&&due(w,p,20,L.pace)){
     // Attack choice is rolled, not derived from the clock, so every seat mixes its moves the same way.
     const roll=rnd(w);
     if(!q.blocking&&roll<.14&&p.grounded)heavy(w,p,{z:-1});
     else if(q.blocking||roll<.34)heavy(w,p);
     else if(roll<.5)grab(w,p);
+    else if(L.string&&p.grounded&&p.comboWindow<=0&&rnd(w)<L.string)battleInput(w,p,'KeyJ');
     else attack(w,p);
   }
   // The band between J's reach and the U's reach is the character's own range: step in with U, or poke from outside the foe's J reach.
-  else if(!isRanged&&level&&p.grounded&&d>jReach+.2&&d<(hv.projectile?.ground?7:hv.projectile?3.1:(hv.reach||2.6)-.15)&&due(w,p,48)&&rnd(w)<.7)heavy(w,p,{});
+  else if(!isRanged&&level&&p.grounded&&d>jReach+.2&&d<(hv.projectile?.ground?7:hv.projectile?3.1:(hv.reach||2.6)-.15)&&due(w,p,48,L.pace)&&rnd(w)<.7)heavy(w,p,{});
   // Melee CPUs close a gap occasionally with their movement attack instead of spamming lunges on cooldown (unless chasing a ranged kiter).
   const ranged=isRanged;
-  if(!ranged&&d>(foeKiter?2.5:3.8)&&d<(foeKiter?6.4:6.8)&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,foeKiter?68:130)){
+  if(!ranged&&d>(foeKiter?2.5:3.8)&&d<(foeKiter?6.4:6.8)&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,foeKiter?68:130,L.pace)){
     attack(w,p,{x:p.fx,z:p.fz});
   }
   if(ranged){
     // Kite: hold 4.5-8 units away and keep firing the heavy shot; back off when pressed, close in only to get a shot.
     const rng=(hv.projectile?.speed||15)*(hv.projectile?.life||.6)+1;   // how far the shot really flies: only fire inside it, and keep to the far side of the band
-    if(d>1.2&&d<rng&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,hv.projectile?.speed>=18?190:150))heavy(w,p,{});
+    if(d>1.2&&d<rng&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,hv.projectile?.speed>=18?190:150,Math.max(1,L.pace)))heavy(w,p,{});   // hard does not fire faster from range: that alone decided matches
     const move=d>rng-1.5?1:d<Math.min(4.2,rng-3)?-1:0;return {x:p.fx*move+(move===0?-p.fz*.5:0),z:p.fz*move+(move===0?p.fx*.5:0)};
   }
   // Brief lateral footsies at midrange against fellow melee fighters so CPUs weave rather than walking in a straight line 100% of the time.
@@ -1066,7 +1228,7 @@ export function stepFighter(p,input,dt,stage=STAGES.classic){
     return;
   }
   const wantsGuard=Boolean(input.guard);if(wantsGuard&&!p.guardPrev&&p.stun<=0&&p.attackTime<=0)p.parryWindow=.16;p.guardPrev=wantsGuard;
-  p.blocking=wantsGuard&&p.stun<=0&&p.attackTime<=0&&p.dodgeTime<=0&&p.grabbedTarget===null&&!p.carrying&&p.skillTime<=0;
+  p.blocking=wantsGuard&&p.stun<=0&&p.attackTime<=0&&p.dodgeTime<=0&&p.grabbedTarget===null&&!p.throwing&&!p.carrying&&p.skillTime<=0;
   let ix=p.skillTime>0?0:input.x||0,iz=p.skillTime>0?0:input.z||0;const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len;}
   if(p.stun<=0&&p.dodgeTime<=0&&p.knocked<=0){
     const slow=p.slowTime>0?.55:1;if(len===0||p.blocking||p.attackTime>0||p.carrying||!p.grounded&&p.vy<-2)p.running=false;
@@ -1133,15 +1295,20 @@ export function stepFighter(p,input,dt,stage=STAGES.classic){
     for(const deck of stage.platforms)if(supported(p.x,p.z,deck,.28)&&oldY>=deck.top-.45&&p.y<=deck.top&&deck.top>top){top=deck.top;id=deck.id;}
     if(p.y<=top){p.edgeSave=false;p.y=top;p.landVy=p.vy;p.vy=0;p.grounded=true;p.jumps=0;p.airCombo=0;p.support=id;if(oldY>top+.12)p.landTime=.2;
       // Springboard nets throw anyone who touches them back into the air.
-      if(id==='ground'&&p.grabbedBy===null&&zoneAt(stage,p.x,p.z)?.kind==='spring'){p.vy=17;p.grounded=false;p.support=null;p.jumps=1;p.sprung=true;}}
+      if(id==='ground'&&p.grabbedBy===null&&p.hp>0&&!stage.settling&&zoneAt(stage,p.x,p.z)?.kind==='spring'){p.vy=17;p.grounded=false;p.support=null;p.jumps=1;p.sprung=true;}}
   }
 }
 // Grand Battle style match flow: READY/FIGHT intro, K.O. freeze, then the next round.
 function settle(w,dt){
+  const stage=dynStage(w);stage.settling=true;   // nets stay quiet while the round is over
   for(const p of w.fighters){
     for(const key of ['hurtTime','attackTime','skillTime','throwTime','thrownTime','recoveryTime'])p[key]=Math.max(0,(p[key]||0)-dt);
+    if(p.throwing)stepThrow(p,dt);
+    const wasAirborne=!p.grounded,down=p.knocked>0;
     p.blocking=false;p.knocked=p.hp<=0?Math.max(p.knocked,.5):Math.max(0,p.knocked-dt);
-    stepFighter(p,{x:0,z:0},dt,dynStage(w));
+    if(p.y>-6)stepFighter(p,{x:0,z:0},dt,stage);
+    if(w.ended&&p.hp>0&&p.fell==='edge'){Object.assign(p,{x:p.spawnX,y:0,z:p.spawnZ,vx:0,vy:0,vz:0,grounded:true,support:'ground',knocked:0,stun:0,fell:null});continue;}   // the winner does not drown in his own victory shot
+    if(p.hp>0&&down){if(!p.grounded)p.knocked=Math.max(p.knocked,.01);else if(wasAirborne)landDown(p,dt);}   // a survivor finishes his fall too
   }
 }
 function nextRound(w){
@@ -1176,9 +1343,9 @@ function rankBrawl(w,winner){
 }
 function finishRound(w,defeated){
   for(const fighter of w.fighters){clearRoute(fighter);fighter.tauntTime=0;}
+  for(const p of w.fighters){cancelSkill(w,p);dropHeld(w,p);if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder)releaseGrab(w,holder,p,false,true);}}
   const winner=w.brawl?brawlWinner(w):duelWinner(w);
   if(w.bestOf<=1||w.stock||w.training){w.ended=true;w.winner=winner;if(w.brawl)w.ranking=rankBrawl(w,winner);emit(w,'end',{winner,team:w.winnerTeam,ranking:w.ranking});return;}
-  for(const p of w.fighters){cancelSkill(w,p);dropHeld(w,p);if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder)releaseGrab(w,holder,p,false,true);}}
   if(winner!==null)w.wins[winner]++;
   const loser=winner===null?null:w.fighters[1-winner],need=Math.ceil(w.bestOf/2);
   w.roundWinner=winner;w.matchOver=w.wins.some(n=>n>=need)||w.roundNo>=w.bestOf+2;w.roundOver=w.matchOver?2.4:2.8;
@@ -1333,10 +1500,10 @@ function ringOut(w,p){
   p.spicyTime=0;p.springJump=false;p.stickyBomb=null;dropHeld(w,p);cancelRecovery(p);cancelSkill(w,p);
   let sx=p.spawnX,sz=p.spawnZ;
   if(zoneAt(dynStage(w),sx,sz)?.kind==='water'){sx=0;sz=1.5;}
-  Object.assign(p,{x:sx,y:0,z:sz,vx:0,vy:0,vz:0,grounded:true,support:'ground',knocked:p.hp<=0?1:0,stun:.45,invuln:p.hp<=0?0:1.8,hurtTime:0,dodgeTime:0,attackTime:0,sinkTime:0,sink:0,mantle:null,climbing:false,edgeSave:false,juggle:0});
+  Object.assign(p,{x:sx,y:0,z:sz,vx:0,vy:0,vz:0,grounded:true,support:'ground',knocked:p.hp<=0?1:0,stun:.45,invuln:p.hp<=0?0:1.8,hurtTime:0,dodgeTime:0,attackTime:0,sinkTime:0,sink:0,mantle:null,climbing:false,edgeSave:false,juggle:0,spiked:false,floored:0,freed:false});
 }
 export function step(w,input={},dt=STEP){
-  if(w.ended)return;
+  if(w.ended){settle(w,dt);return;}   // nothing counts any more, but whoever is in the air still comes down
   if(w.record&&!w.intro&&!w.roundOver)w.record.seconds+=dt;
   if(w.cinema){stepCinema(w,dt);if(!w.cinema)resolveDefeat(w);return;}
   if(w.clash){stepClash(w,dt);return;}
@@ -1355,6 +1522,7 @@ export function step(w,input={},dt=STEP){
     updateCommands(w,p,dt);
     p.respawnProtection=Math.max(0,(p.respawnProtection||0)-dt);
     p.counterWindow=Math.max(0,p.counterWindow-dt);
+    if(p.knocked<=0&&p.grabbedBy===null){p.floored=0;p.freed=false;}
     p.rushTime=Math.max(0,p.rushTime-dt);
     p.spicyTime=Math.max(0,p.spicyTime-dt);p.bootTime=Math.max(0,p.bootTime-dt);
     if(p.hp<=0||p.respawnTimer){p.bootTime=p.spicyTime=0;p.springJump=false;p.spicyHits.length=0;}
@@ -1363,22 +1531,23 @@ export function step(w,input={},dt=STEP){
       p.attackBoost=1;p.attackBoostTime=0;p.poisonTick=0;
       if(p.respawnTimer<=dt)p.respawnProtection=1.5;
     }
-    p.throwTime=Math.max(0,(p.throwTime||0)-dt);p.tossTime=Math.max(0,(p.tossTime||0)-dt);p.thrownTime=Math.max(0,(p.thrownTime||0)-dt);p.recoveryTime=Math.max(0,(p.recoveryTime||0)-dt);
+    p.throwTime=Math.max(0,(p.throwTime||0)-dt);p.tossTime=Math.max(0,(p.tossTime||0)-dt);p.thrownTime=Math.max(0,(p.thrownTime||0)-dt);p.recoveryTime=Math.max(0,(p.recoveryTime||0)-dt);if(p.throwing)stepThrow(p,dt);
     if(p.knocked<=0||p.hp<=0||p.poisonTime>0||p.virusTime>0||p.slowTime>0)p.recoveryBuffer=0;
     if(p.hp<=0||p.respawnTimer>0||p.knocked>0||p.grabbedBy!==null)cancelSkill(w,p);
     if(p.hp<=0||p.respawnTimer>0){cancelRecovery(p);dropHeld(w,p);if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder)releaseGrab(w,holder,p,false,true);}}
-    if(p.respawnTimer>0){p.respawnTimer=Math.max(0,p.respawnTimer-dt);if(p.respawnTimer===0){p.hp=100;p.x=p.spawnX;p.y=0;p.z=p.spawnZ;p.vx=0;p.vy=0;p.vz=0;p.grounded=true;p.support='ground';p.invuln=1.5;p.hurtTime=0;p.burnTime=0;p.virusTime=0;p.poisonTime=0;p.slowTime=0;p.knocked=0;p.grabbed=0;p.grabbedBy=null;p.grabbedTarget=null;p.grabHoldTime=0;p.grabEscape=0;p.comboQueued=false;p.comboWindow=0;p.carrying=null;p.stickyBomb=null;p.weapon=null;p.stun=0;p.attackTime=0;p.skillTime=0;p.jumpBuffer=0;p.blocking=false;p.guardPrev=false;p.parryWindow=0;emit(w,'respawn',{id:p.id,x:p.x,y:1,z:p.z});}else continue;}
+    if(p.respawnTimer>0){if(p.y>-6)stepFighter(p,{x:0,z:0},dt,dynStage(w));p.respawnTimer=Math.max(0,p.respawnTimer-dt);if(p.respawnTimer===0){p.fell=null;p.spiked=false;p.juggle=0;p.edgeSave=false;p.mantle=null;p.sink=p.sinkTime=0;p.floored=0;p.freed=false;p.hp=100;p.x=p.spawnX;p.y=0;p.z=p.spawnZ;p.vx=0;p.vy=0;p.vz=0;p.grounded=true;p.support='ground';p.invuln=1.5;p.hurtTime=0;p.burnTime=0;p.virusTime=0;p.poisonTime=0;p.slowTime=0;p.knocked=0;p.grabbed=0;p.grabbedBy=null;p.grabbedTarget=null;p.grabHoldTime=0;p.throwing=null;p.grabEscape=0;p.comboQueued=false;p.comboWindow=0;p.carrying=null;p.stickyBomb=null;p.weapon=null;p.stun=0;p.attackTime=0;p.skillTime=0;p.jumpBuffer=0;p.blocking=false;p.guardPrev=false;p.parryWindow=0;emit(w,'respawn',{id:p.id,x:p.x,y:1,z:p.z});}else continue;}
     p.attackBoostTime=Math.max(0,p.attackBoostTime-dt);if(p.attackBoostTime===0){p.attackBoost=1;p.weapon=null;}
     p.slowTime=Math.max(0,p.slowTime-dt);p.poisonTime=Math.max(0,p.poisonTime-dt);p.virusTime=Math.max(0,p.virusTime-dt);p.burnTime=Math.max(0,p.burnTime-dt);p.hurtTime=Math.max(0,p.hurtTime-dt);p.poisonTick+=dt;
     if(p.poisonTime>0&&p.poisonTick>=1){p.poisonTick=0;p.hp=Math.max(0,p.hp-4);p.hurtTime=.35;p.hurtKind='poison';emit(w,'dot',{id:p.id,x:p.x,y:p.y+1.2,z:p.z,damage:4});}
-    if(p.grabbed>0){const holder=w.fighters.find(f=>f.id===p.grabbedBy);if(!holder||holder.hp<=0||holder.grabbedTarget!==p.id){p.grabbed=0;p.grabbedBy=null;continue;}holder.grabHoldTime=Math.max(0,(holder.grabHoldTime||0)-dt);p.grabbed=holder.grabHoldTime;p.vx=0;p.vy=0;p.vz=0;p.grounded=false;p.blocking=false;p.attackTime=0;p.skillTime=0;if(holder.grabHoldTime<=0)releaseGrab(w,holder,p,holder.grabThrow==='high');continue;}
+    if(p.grabbed>0){const holder=w.fighters.find(f=>f.id===p.grabbedBy);if(!holder||holder.hp<=0||holder.grabbedTarget!==p.id){p.grabbed=0;p.grabbedBy=null;continue;}const g=holder.throwing;if(!g)holder.grabHoldTime=Math.max(0,(holder.grabHoldTime||0)-dt);p.grabbed=Math.max(dt,holder.grabHoldTime);p.vx=0;p.vy=0;p.vz=0;p.grounded=false;p.blocking=false;p.attackTime=0;p.skillTime=0;if(g){if(g.t>=g.release)releaseGrab(w,holder,p,g.high);}else if(holder.grabHoldTime<=0)throwGrabbed(w,holder,holder.grabThrow==='high');else if(isCpu(w,p))cpuStruggle(w,p);continue;}
     if(w.brawl&&p.hp<=0){
       // Eliminated fighters stay down for the rest of the round; the survivors keep fighting.
       if(!p.eliminated){p.eliminated=true;(w.out??=[]).push(p.id);p.poisonTime=p.virusTime=p.slowTime=p.burnTime=0;emit(w,'eliminated',{id:p.id,x:p.x,y:p.y+1,z:p.z,left:w.fighters.filter(q=>q.hp>0).length});}
       p.attackTime=0;p.skillTime=0;p.knocked=1;stepFighter(p,{x:0,z:0,guard:false},dt,dynStage(w));p.blocking=false;continue;
     }
-    if(p.knocked>0){const wasAirborne=!p.grounded,oldX=p.x,oldZ=p.z;p.attackTime=0;p.skillTime=0;stepFighter(p,{x:0,z:0,guard:false},dt,dynStage(w));p.blocking=false;
+    if(p.knocked>0){if(isCpu(w,p))cpuTumble(w,p);const wasAirborne=!p.grounded,oldX=p.x,oldZ=p.z;p.attackTime=0;p.skillTime=0;p.sprung=false;stepFighter(p,{x:0,z:0,guard:false},dt,dynStage(w));p.blocking=false;
       deflect(w,p,oldX,oldZ);
+      if(p.sprung&&p.hp>0){p.knocked=p.stun=p.floored=p.juggle=0;p.freed=p.spiked=false;p.invuln=Math.max(p.invuln,.35);continue;}   // the net throws him back into the fight, in control
       if(wasAirborne&&p.grounded&&p.spiked){if(p.y<.1)fracture(w,p.x,p.z);p.spiked=false;p.juggle=0;p.vy=6.5;p.grounded=false;p.recoveryBuffer=0;p.invuln=Math.max(p.invuln,.45);p.knocked=Math.max(p.knocked,.6);w.hitStop=Math.max(w.hitStop,.05);emit(w,'groundBounce',{id:p.id,x:p.x,y:p.y+.2,z:p.z});continue;}
       if(p.grounded)p.juggle=0;
       if(wasAirborne&&p.grounded&&p.recoveryBuffer>0&&p.hp>0){
@@ -1388,10 +1557,14 @@ export function step(w,input={},dt=STEP){
         emit(w,'recovery',{id:p.id,x:p.x,y:p.y+.12,z:p.z});continue;
       }
       p.recoveryBuffer=Math.max(0,(p.recoveryBuffer||0)-dt);
+      if(p.grounded&&p.hp>0){
+        if(wasAirborne)landDown(p,dt);
+        if(downSafe(p))p.invuln=Math.max(p.invuln,p.knocked);   // shown as the outline light, and respected by hazards
+      }
       if(p.wallImpact){if(p.wallImpact.rear)wallDamage(w,p.x,1);emit(w,'wallBounce',{...p.wallImpact,id:p.id});w.hitStop=Math.max(w.hitStop,.045);p.wallImpact=null;}
       if(Math.hypot(p.vx,p.vz)>4)for(const c of w.crates)if(c.hp>0&&!c.falling&&c.heldBy===null&&distance(p,c)<1&&Math.abs(p.y-c.y)<1.2){breakCrate(w,c,1);emit(w,'bodyCrash',{id:p.id,x:c.x,y:c.y+.6,z:c.z});}
       p.knocked=Math.max(0,p.knocked-dt);if(p.knocked===0&&!p.grounded)p.knocked=.01;else if(p.knocked===0){p.invuln=.35;emit(w,'wakeup',{id:p.id,x:p.x,y:p.y+1,z:p.z});}continue;}
-    const human=p.id===0&&!w.autoplay,foe=w.online||human?null:aiTarget(w,p),controls=human?input:(w.online?w.remoteInput:foe?ai(w,p,foe):{x:0,z:0});
+    const human=p.id===0&&!w.autoplay,foe=w.online||human||p.throwing?null:aiTarget(w,p),played=human?input:(w.online?w.remoteInput:foe?ai(w,p,foe):{x:0,z:0}),controls=p.throwing?{x:0,z:0,guard:played.guard}:played;   // a throw is a commitment: no walking or turning until it is over
     const falling=!p.grounded&&p.vy<0;
     stepFighter(p,p.spicyTime?steerFlame(p,controls,dt):controls,dt,dynStage(w));
     if(p.spicyTime>0)breatheFire(w,p);
@@ -1422,7 +1595,7 @@ export function step(w,input={},dt=STEP){
           w.shots.push({id:w.nextShot++,owner:p.id,x:p.x+p.fx*.7,y:p.y+1.25,z:p.z+p.fz*.7,vx:p.fx*sh.speed,vz:p.fz*sh.speed,fx:p.fx,fz:p.fz,life:sh.life,boost:p.attackBoost,damage:sh.damage,slow:sh.slow||0,style:sh.style||'ball'});
           emit(w,'shotFire',{id:p.id,x:p.x+p.fx*.7,y:p.y+1.25,z:p.z+p.fz*.7,fx:p.fx,fz:p.fz,style:sh.style||'ball'});
         }else if(p.attackType==='grab'){
-          for(const q of w.fighters){const d=distance(p,q);if(q===p||Math.abs(p.y-q.y)>1.5)continue;const dot=((q.x-p.x)*p.fx+(q.z-p.z)*p.fz)/Math.max(.01,d);const gp=characterOf(p).grab;if(d<(gp?.reach??1.85)&&(dot>-.25||d<.8))hit(w,p,q,(gp?.damage??12)*(characterOf(p).boost.grab||1)*p.attackBoost,8,{grab:true});
+          for(const q of w.fighters){const d=distance(p,q);if(q===p||p.grabbedTarget!==null||q.flung&&q.knocked>0&&!q.grounded||Math.abs(p.y-q.y)>1.5)continue;const dot=((q.x-p.x)*p.fx+(q.z-p.z)*p.fz)/Math.max(.01,d);const gp=characterOf(p).grab;if(d<(gp?.reach??1.85)&&(dot>-.25||d<.8))hit(w,p,q,(gp?.damage??12)*(characterOf(p).boost.grab||1)*p.attackBoost,8,{grab:true});
           }
         }else if(!(prj&&characterOf(p).heavy.melee===false))for(const q of w.fighters){const d=distance(p,q);const vertical=['slam','air','upper'].includes(p.attackType)?2.4:1.5;if(q===p||Math.abs(p.y-q.y)>vertical)continue;
           const dot=((q.x-p.x)*p.fx+(q.z-p.z)*p.fz)/Math.max(.01,d);
@@ -1450,10 +1623,7 @@ export function step(w,input={},dt=STEP){
     else{p.skillWindup=Math.max(0,p.skillWindup-dt);if(p.skillWindup<=1e-8)releaseSkill(w,p);}
   }
   // Attach after both players moved: red and blue holders get identical positioning.
-  for(const p of w.fighters)if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder&&holder.grabbedTarget===p.id){
-    const lift=clamp((2.2-holder.grabHoldTime)/.25,0,1),smooth=lift*lift*(3-2*lift);
-    p.x=holder.x+holder.fx*.72;p.z=holder.z+holder.fz*.72;p.y=holder.y+.15+1.05*smooth;p.fx=holder.fx;p.fz=holder.fz;
-  }}
+  for(const p of w.fighters)if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder&&holder.grabbedTarget===p.id)placeHeld(w,holder,p);}
   for(const p of w.fighters)if(p.fell)ringOut(w,p);
   collidePieces(w);
   for(let i=0;i<w.fighters.length;i++)for(let j=i+1;j<w.fighters.length;j++){
@@ -1628,7 +1798,7 @@ function resolveDefeat(w){
     }
     return;
   }
-  if(w.stock)for(const p of w.fighters)if(p.hp<=0&&p.respawnTimer<=0&&p.lives>1){p.lives--;p.respawnTimer=.9;p.rushTime=0;p.armor=false;p.counterWindow=0;p.item=null;p.weapon=null;p.blocking=false;p.knocked=0;p.attackTime=0;p.skillTime=0;emit(w,'lifeLost',{id:p.id,lives:p.lives,x:p.x,y:p.y+1,z:p.z});}
+  if(w.stock)for(const p of w.fighters)if(p.hp<=0&&p.respawnTimer<=0&&p.lives>1){p.lives--;p.respawnTimer=.9;p.rushTime=0;p.armor=false;p.counterWindow=0;p.item=null;p.weapon=null;p.blocking=false;p.knocked=.5;p.attackTime=0;p.skillTime=0;emit(w,'lifeLost',{id:p.id,lives:p.lives,x:p.x,y:p.y+1,z:p.z});}
   const defeated=w.brawl?teamsAlive(w)<=1:w.fighters.some(p=>p.hp<=0&&p.respawnTimer<=0&&(!w.stock||p.lives<=1));
   if(defeated&&!w.training){
     const victim=w.fighters.find(p=>p.hp<=0&&!p.respawnTimer&&p.hurtTime>0&&p.knocked>0);

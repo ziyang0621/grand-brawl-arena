@@ -7,6 +7,8 @@ export const ROUTE=[
   {name:'海上围攻',stage:'snow',reward:25,rule:'2v2 · 靠近队友，各有两格气时可合体'},
   {name:'头号通缉',stage:'port',reward:50,rule:'首领战 · 对手 120 血，三局两胜'}
 ];
+// The first leg is always gentle, and the captain fights one level above the chosen one.
+export const legLevel=(leg,level)=>leg===0?0:leg===4?Math.min(2,level+1):level;
 export const money=n=>n.toLocaleString('en-US')+' G';
 export const timeText=seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
 export function voyage(hero){

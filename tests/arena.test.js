@@ -39,7 +39,7 @@ for(const holderId of [0,1])test(`player ${holderId} carries and throws straight
   Object.assign(p,{x:0,z:3,fx:0,fz:1});Object.assign(q,{x:0,z:4.2});grab(w,p);advance(w,.3);
   assert.equal(q.grabbedBy,p.id);const controls={z:1};if(holderId===1)w.remoteInput=controls;advance(w,.4,holderId===0?controls:{});
   assert.ok(Math.abs(q.z-p.z-.72)<.001);assert.ok(Math.abs(q.x-p.x)<.001);assert.ok(q.y>p.y+1);
-  attack(w,p);assert.equal(q.vx,0);assert.ok(q.vz>0);assert.equal(p.grabbedTarget,null);assert.equal(q.grabbedBy,null);
+  attack(w,p);advance(w,.5);assert.ok(w.events.some(e=>e.type==='throwHit'));assert.ok(Math.abs(q.vx)<1e-9);assert.ok(q.vz>0);assert.equal(p.grabbedTarget,null);assert.equal(q.grabbedBy,null);
 });
 test('enemy cannot steal a crate already held by player zero',()=>{
   const w=createWorld();w.training=true;const [p,q]=w.fighters,c=w.crates[0];Object.assign(p,{x:c.x,z:c.z});grab(w,p);Object.assign(q,{x:c.x+1,z:c.z});grab(w,q);
@@ -157,10 +157,10 @@ test('strong sword gives a longer melee reach',()=>{
 });
 test('grab beats guard and produces a throw hit',()=>{
   const w=createWorld();w.training=true;w.online=true;w.remoteInput={x:0,z:0,guard:true};const [p,q]=w.fighters;p.x=0;q.x=1.2;
-  grab(w,p);advance(w,.3);assert.ok(q.hp<100);assert.equal(p.grabbedTarget,q.id);attack(w,p);assert.ok(w.events.some(e=>e.type==='throwHit'));
+  grab(w,p);advance(w,.3);assert.ok(q.hp<100);assert.equal(p.grabbedTarget,q.id);attack(w,p);advance(w,.5);assert.ok(w.events.some(e=>e.type==='throwHit'));
 });
 test('knockdown cancels queued actions and falls normally before wakeup',()=>{
-  const w=createWorld();w.training=true;const [p,q]=w.fighters;p.x=0;q.x=1.7;q.y=1.4;q.grounded=false;heavy(w,p);advance(w,.35);assert.ok(q.knocked>0);const height=q.y;attack(w,q);jump(q);assert.equal(q.attackTime,0);assert.equal(q.jumpBuffer,0);advance(w,1);assert.ok(q.y<height);assert.ok(w.events.some(e=>e.type==='wakeup'));
+  const w=createWorld();w.training=true;const [p,q]=w.fighters;p.x=0;q.x=1.7;q.y=1.4;q.grounded=false;heavy(w,p);advance(w,.35);assert.ok(q.knocked>0);const height=q.y;attack(w,q);jump(q);assert.equal(q.attackTime,0);assert.equal(q.jumpBuffer,0);advance(w,1.4);assert.ok(q.y<height);assert.ok(w.events.some(e=>e.type==='wakeup'));
 });
 test('directional inputs create dash and uppercut attacks',()=>{
   const w=createWorld();w.training=true;const p=w.fighters[0];attack(w,p,{x:1,z:0});assert.equal(p.attackType,'dash');advance(w,.5);heavy(w,p,{x:0,z:-1});assert.equal(p.attackType,'upper');assert.ok(w.events.some(e=>e.type==='slash'&&e.attackType==='upper'));
@@ -172,7 +172,7 @@ test('red dash and blue shield bash are distinct character moves',()=>{
   const w=createWorld();w.training=true;const [red,blue]=w.fighters;attack(w,red,{x:1});assert.equal(red.attackType,'dash');attack(w,blue,{x:-1});assert.equal(blue.attackType,'shieldBash');assert.ok(w.events.some(e=>e.type==='shieldBash'&&e.id===blue.id));
 });
 test('a grabbed opponent can be carried while walking and actively thrown',()=>{
-  const w=createWorld();w.training=true;const [holder,target]=w.fighters;holder.x=0;holder.z=0;target.x=1.2;target.z=0;grab(w,holder);advance(w,.3);assert.equal(holder.grabbedTarget,target.id);const start=holder.x;advance(w,.4,{x:1});assert.ok(holder.x>start+.5);assert.ok(Math.abs(Math.hypot(holder.x-target.x,holder.z-target.z)-.72)<.1);heavy(w,holder);assert.equal(holder.grabbedTarget,null);assert.ok(w.events.some(e=>e.type==='throwHit'&&e.id===target.id&&e.high));
+  const w=createWorld();w.training=true;const [holder,target]=w.fighters;holder.x=0;holder.z=0;target.x=1.2;target.z=0;grab(w,holder);advance(w,.3);assert.equal(holder.grabbedTarget,target.id);const start=holder.x;advance(w,.4,{x:1});assert.ok(holder.x>start+.5);assert.ok(Math.abs(Math.hypot(holder.x-target.x,holder.z-target.z)-.72)<.1);heavy(w,holder);advance(w,.5);assert.equal(holder.grabbedTarget,null);assert.ok(w.events.some(e=>e.type==='throwHit'&&e.id===target.id&&e.high));
 });
 test('a grabbed fighter can mash attacks to escape',()=>{
   const w=createWorld();w.training=true;const [holder,target]=w.fighters;holder.x=0;holder.z=0;target.x=1.2;target.z=0;grab(w,holder);advance(w,.3);attack(w,target);attack(w,target);attack(w,target);assert.equal(target.grabbedBy,null);assert.equal(holder.grabbedTarget,null);assert.ok(w.events.some(e=>e.type==='grabEscape'&&e.id===target.id));
@@ -228,5 +228,6 @@ test('three-life mode respawns after losing a life',()=>{
 });
 test('AI approaches and can damage the player; zero health ends round',()=>{
   const w=createWorld();advance(w,16);assert.ok(w.fighters[0].hp<100);   // unseeded randomness: allow time for the first strike
+  w.hitStop=0;w.cinema=w.clash=null;   // the check below must not fall into a frozen frame
   w.fighters[0].hp=0;step(w);assert.equal(w.ended,true);assert.equal(w.winner,1);
 });

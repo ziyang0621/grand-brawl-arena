@@ -52,7 +52,7 @@ function grabThrow(char){
   const [p,q]=w.fighters;Object.assign(p,{x:0,z:0,fx:1,fz:0,aimAssist:false});Object.assign(q,{x:1.5,z:0,fx:-1,fz:0});
   p.attackCD=0;grab(w,p,{});for(let t=0;t<.6;t+=STEP)step(w,{});
   const afterGrab=q.hp;assert.equal(q.grabbedBy,p.id,char+' holds');
-  attack(w,p,{});step(w,{});
+  attack(w,p,{});for(let t=0;t<1&&q.grabbedBy!==null;t+=STEP)step(w,{});   // the throw takes its time; read him at the release
   return {afterGrab,after:q.hp,q,spd:Math.hypot(q.vx,q.vz)};
 }
 test('every grab ends with its own damage on release; the stormcaller shocks and the gunner throws far',()=>{

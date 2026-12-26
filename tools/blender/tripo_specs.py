@@ -23,6 +23,7 @@ SPECS = {
     'guardian': {
         'source': 'models/tripo-roster/guardian/rig-mixamo/tripo-out/*/model.glb',
         'style': 'swordshield', 'weapon': 'sword', 'off_hand': 'buckler',
+        'soften_at': [('run', 1), ('run', 5), ('run', 9), ('run', 13), ('run_start', 3), ('turn_skid', 6), ('down_back', 27), ('down_front', 31)],   # his long coat tears first where the legs open widest
         'face': {'centre': (.002, .4323), 'look': (400, 520), 'skin': [(345, 555), (455, 555)],
                  'eyes': {1: (443, 508, 60, 50), -1: (352, 508, 60, 50)}, 'brows': {1: (452, 487, 85, 34), -1: (348, 487, 85, 34)}, 'mouth': (398, 580, 80, 30)},
         'sway': {'head_hair': False}                      # the cap must not flutter; his scarf (a helper-bone chain) still does,

@@ -1,6 +1,6 @@
 # 接手说明（给其他 AI / 开发者）
 
-## 从这里开始 · v124 · 2026-12-23
+## 从这里开始 · v127 · 2026-12-24
 
 **工作目录是 `~/grand-brawl-arena`。** 请留意 `~/Documents/New project 2` 下的同名副本。先在 Home 目录确认工作树和版本。
 
@@ -11,7 +11,7 @@ git log -1 --oneline
 node --test tests/full-practice.test.js
 ```
 
-v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
+v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。v125、v126 和 v127 在此之后完成，是否已提交以 git 为准。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
 
 ### 启动和复验
 
@@ -28,7 +28,43 @@ v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-contro
 
 [开发进度](PROGRESS.md) 汇总各版本。[操作说明](README.md) 供试玩和查键。[模型重建](tools/blender/README.md) 记录导出流程。[路线图](PS2_ROADMAP.md) 以 v114 为基线，判断功能是否完成时优先看当前代码和下方更新记录。
 
-## v115–124 更新记录（新到旧）
+## v115–127 更新记录（新到旧）
+
+### v127 跑步、受击方向、奥义镜头、抓取投掷
+
+**对局改动只有投掷和抓取。** 跑步、受击方向和镜头只影响画面，受击方向的计算在 90 场同种子对局里与旧版结果一致。
+
+- **投掷**。按下 J 或 U 后先做动作，约 0.36–0.42 秒才放手，全程约 0.6 秒（`fighter.throwing`，时间在 arena-roster.js 各角色 grab 的 release / recover / stop）。出手期间投掷者不能走动和转身，被抓的人不能再挣脱，投掷者被别人打中则中断并放人。伤害和速度没变。被抛出的人落地前不能再被抓（`fighter.flung`），否则狂按抓取能在空中无限连抓。被普通攻击挑飞的人仍可以抓。一次抓取只抓一个人。
+- **抓取动作**。六人各有自己的举人姿势和两种投法，片段 `hold`、`hold_walk`、`throw_fwd`、`throw_high`、`held`、`flung` 写在 tools/blender/tripo_throws.py。放手在第 10 帧。被抓者的位置由 arena-throws.js 的 heldPlace 决定，模拟和画面共用。转体、跳跃这类整个身体的动作在 poseHolder / poseVictim 里。throwClock 让 20 Hz 快照和 K.O. 慢动作下的动作不倒退。
+- **跑步**。arena-gait.js 的 groundGait 决定播放 `run_start`、`run`、`brake`（14 帧）或 `turn_skid`，片段来自 tripo_gait.py。起跑帧数按实际移动距离推进，脚不滑。顶着站立的对手跑时改用直立的走路动作，否则前倾的头会埋进对方身体（arena.js 的 facesBody）。联机访客靠 `p.running` 判断是否松手，不能只看快照间隔。
+- **受击方向**。arena-core.js 在命中时记录 `flinch`、`flinchN`、`flinchX`、`flinchZ`，arena-flinch.js 选片段：头后仰、弯腰、向左或向右转、背后挨打、破防踉跄、格挡震动。片段来自 tripo_flinch.py。有这些片段的模型不再整个身体倾斜和压扁。
+- **奥义镜头**。arena-cine.js 为每个角色排好镜头表，按双方位置挑选不被布景、平台和旁人挡住的机位，镜头始终在观众一侧。多人混战里挡在镜头前的人会暂时隐藏，runCinema 用 cineOff 在换镜头和结束时恢复。只影响三级奥义，二级和合体奥义不变。新增会挡镜头的东西时，要在 cineBlocks 里登记。
+- **模型**。六个角色都重新导出。glb_share.py 把相同的动画数据合并成一份，所以加了 17 个片段，文件大小与 v126 基本相同。它必须是导出后的最后一步，排在 tripo_throws.slim 之后。蓝潮大衣下摆的权重做了平滑（tripo_specs.py 的 soften_at），跑步和倒地时不再撕裂。
+- **残影**。冻结残影时用的是上一次渲染的旧矩阵，残影会跑到人物前面，这是旧问题。现在位置准确，并在人物离开原位后才显示。
+- **验证**。npm test 513 项通过，新增 tests/gait、flinch、cine、throws 四个文件。独立复查提出 20 个问题，逐个复核后全部修掉。约 320 场随机输入对局没有异常。`tools/net-check.mjs` 双窗口真实联机 13 项通过。Chrome 逐帧看过六人的跑、停、连打和两种投掷，奥义镜头看了六人左右两侧。
+- **平衡**。5 个种子的同档电脑互打，胜率与 v126 相当：红帆约 49%、蓝潮 40%、铁拳 39%、火哨 61%、灶火 46%、云雀 64%。只会狂按抓取再高投的玩家，对普通电脑胜率约 49%，对困难约 27%。tools/cpu-lab.mjs 新增「只用高抛」打法。
+- **已知**。灶火转弯时小腿离甲板很近。火哨向右跑时炮身会挡住一部分脸。个子高的人被抓时，腿会短暂和抓人者重叠。蓝潮和铁拳在矮台前砸地时，对手有约 0.1 秒陷在台子里。竖屏看蓝潮的收尾镜头时，前面会有弹簧网。
+- **没有检查**。真机帧率和手感、实体设备跨网络联机、音效听感、减弱动态效果下跑步和投掷的实际画面。
+
+### v126 完整的击倒动作
+
+- **动作**。六个角色各有三个新片段：`down_back`（向后倒，仰面着地，撑手起身）、`down_front`（向前扑倒，俯卧撑起身）、`collapse`（站着被打倒，膝盖先软再趴下）。全部写在 tools/blender/tripo_down.py，两个导出脚本共用。姿势按真实网格的最低点落到地面，头、手、靴子分别校正，所以六种体型都不会插进甲板或悬空。
+- **播放**。arena-down.js 的 downPose 按对局状态算出片段、帧数和朝向，不改对局。倒向由击退方向和角色朝向决定；空中按剩余滞空时间推进，着地那一刻正好是第 12 帧；起身由 `knocked` 的剩余时间推进；滞空够长时空翻一圈，减弱动态效果时不翻。改帧数标记时，要同时改 tripo_down.py 和 arena-down.js 的 DOWN。没有这些片段的旧模型沿用原来的 knock / hurt。
+- **对局改动**。着地后至少躺 0.55 秒（DOWN_TIME），最后 0.34 秒起身时无敌（RISE_TIME）。以前被挑飞的人落地瞬间就站起来。`fighter.floored` 记录同一次击倒里着地的次数，躺着时可以再被追打或抓取一次，第二次着地后全程打不到。这层保护由 downSafe 判断，旋风腿这类无视受击无敌的多段招式也打不穿。受身翻滚照旧，可以跳过躺地。挣脱抓取和场边自救会带上 `fighter.freed`，双脚落地，不算击倒。
+- **终局与三命模式**。step() 在 world.ended 之后仍会调用 settle()，只让空中的人落完，不再改时间、胜负和计分。三命模式等待复活的败者也会继续飞出去落地。以前两种情况都会停在半空。终局时弹簧网不再弹人，落海的赢家会被放回出生点。复活会清掉 fell、spiked 和 juggle，否则新的一条命可能一回来就扣 25 血。抓取打出最后一击时会先松手。
+- **弹簧网**。被击倒的人落在网上会恢复控制并短暂无敌。以前会一直弹，直到被人打中。
+- **与旧演出的关系**。终结重击把败者打成星星的 skyKO 仍由 arena.js 移动和旋转，downPose 收到 sky 时只保持蜷缩姿势。倒地时不显示头顶的汗滴等符号，它们会挡住躺着的身体。联机断线等待时姿势会停住。
+- **验证**。新增 tests/knockdown.test.js 共 26 项，检查躺地时间、起身无敌、追打次数、倒向、三命与终局、平台掉落、联机 20 Hz 快照，以及六个模型逐半帧的高度、手脚连续性和武器位置。npm test 439 项通过，另用随机输入在四张图和各种模式跑了约千场。顺手修了两项偶发失败的旧测试（CPU 恰好防住、恰好撞上停顿帧）。Chrome 逐帧截图检查了六人正面和背后击倒、挑飞、投掷、平台掉落、场边、站立 KO、中毒 KO、挣脱抓取和三命模式。
+- **平衡**。每档 720 场对照，改动前后三档互打的胜率相差约 1 个百分点。只用抓取的打法变弱，对简单、普通、困难的胜率从约 63 / 45 / 27% 降到 49 / 30 / 17%，因为倒地后不能再反复抓。
+
+### v125 会防守的电脑、三档难度、受击与无敌的颜色
+
+- **难度**。选人页「电脑难度」在简单、普通、困难间切换，存在 gb-selection 的 level。参数全在 arena-core.js 的 CPU_LEVELS，每个字段的含义写在上方注释里。三档只改行为，不改伤害、血量和速度。悬赏航线第一关固定简单，首领比所选高一档（arena-tour.js 的 legLevel）。world.cpuLevel 是全场档位，fighter.cpuLevel 可单独覆盖，目前只有测试和调参脚本使用。
+- **防守**。defend 对每次出招只判定一次（用 fighter.swing 识别），隔几个 tick 才执行，不逐帧读对手的命中时刻。能格挡、少量精防、翻滚躲破防技和抓取、挡住后抢空档还手，连续用同一招会被逐渐看穿（闪避上限 80%，4 秒后忘记）。cpuStruggle 挣脱抓取，cpuTumble 负责受身和场边自救。翻滚前用 clearRoll 避开水洞和流沙。练习和联机不受影响。
+- **调参**。`node tools/cpu-lab.mjs [轮数] [种子]` 让三档互打，再让四种固定打法的玩家打每一档，2700 场约半分钟。最近一次：狂按 J 的玩家在简单、普通、困难的胜率约 80 / 72 / 44%，混合打法约 61 / 53 / 28%。三档互打时，普通胜简单 56%，困难胜普通 56%，困难胜简单 65%。
+- **颜色**。旧版在无敌时给角色叠暖色自发光，深色衣服会发棕发紫，三级奥义期间全程如此，徒手角色又完全没有提示。现在由 arena-feedback.js 的 bodyCue 给出两个量，arena-portrait.js 着色器使用：受击一次短促白闪（连击只轻闪，停顿时保持），无敌只照亮轮廓。奥义演出中两者都为 0，减弱动态效果时不闪。单局制的最后一击会让 hitStop 永远停在非零值，所以传入 frozen 时要排除 world.ended。
+- **验证**。npm test 413 项通过，新增 tests/cpu-levels.test.js 11 项。Chrome 截图检查了受击、闪避、三位角色的三级奥义、KO、选人按钮和 844×390 布局。
+- **已知**。六人强弱差距原来就有：同档电脑互打，火哨和云雀约六成胜率，铁拳和蓝潮不到四成。困难档铁拳约 31%，比普通档更低。没有真人试玩过三档手感，仍需实际打几局再调。
 
 ### v124 联机断线重连
 
@@ -131,7 +167,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ```
 
 - `serve.js` 只公开白名单文件：**新增 `.js` 模块必须加进白名单**，否则 404。它还把 `/models/tripo-pirate.glb` 映射到 `models/tripo-pirate-animated.glb`。
-- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=124` 和 `arena.css?v=47`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
+- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=127` 和 `arena.css?v=48`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
 - URL 加 `?debug` 会暴露 `window.__brawl`（`world`、`models`、`camera`、`renderer`、`selection`、`startMatch()`、`run(秒,fps,是否渲染)`）。
 - 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。静态截图可核对构图和姿态，连续步态、镜头舒适度与输入延迟需要实机试玩。
 
@@ -150,9 +186,11 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 | `arena-stage.js` / `arena-paint.js` | 场地布景、护栏与建筑破坏显示、程序纹理 |
 | `arena-session.js` / `arena-touch.js` | 房间与输入辅助逻辑、手柄映射、触屏输入 |
 | `arena-feedback.js` / `arena-strikes.js` / `arena-framing.js` | 命中和步态反馈、攻击轨迹、取景 |
+| `arena-gait.js` / `arena-flinch.js` / `arena-down.js` / `arena-throws.js` | 选择并推进动作片段：跑停、受击方向、击倒、抓取投掷。`arena-throws.js` 的位置和时间也供模拟使用 |
+| `arena-cine.js` | 三级奥义的镜头表、机位选择和遮挡处理 |
 | `arena-tour.js` / `arena-chart.js` | 悬赏关卡、存档、航线图和悬赏令 |
 | `arena-audio.js` / `tools/render-tide.mjs` | 游戏内音效和配乐播放、战斗曲生成 |
-| `tools/blender/` | 角色烘焙脚本。`animate_tripo_char.py`（五个角色）、`animate_tripo_pirate.py`（红帆）、`tripo_specs.py`（每个角色的参数）、`tripo_sway.py`（头发/衣摆权重）、`animate_tripo_crowd.py`（观众） |
+| `tools/blender/` | 角色烘焙脚本。`animate_tripo_char.py`（五个角色）、`animate_tripo_pirate.py`（红帆）、`tripo_specs.py`（每个角色的参数）、`tripo_combat.py` / `tripo_down.py` / `tripo_gait.py` / `tripo_flinch.py` / `tripo_throws.py`（两个导出脚本共用的动作）、`tripo_sway.py`（头发/衣摆权重）、`animate_tripo_crowd.py`（观众） |
 | `tests/` | Node 原生测试，覆盖模拟、输入、快照、关卡、模型和表现逻辑 |
 
 ## 4. v114 及之前的实现细节（历史记录）

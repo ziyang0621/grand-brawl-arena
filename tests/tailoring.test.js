@@ -67,6 +67,8 @@ test('costume joints deform the continuous surface and follow translated parent 
   assert.ok(surface.getVertexPosition(end,new THREE.Vector3()).distanceTo(bent)<1e-5,'world motion must not double-transform skin');
   const frozen=freezeSkinnedGeometry(surface),snapshot=new THREE.Vector3().fromBufferAttribute(frozen.attributes.position,end);
   assert.ok(snapshot.distanceTo(bent)<1e-5,'afterimage captures the deformed limb');
+  root.position.x+=2;const moved=freezeSkinnedGeometry(surface);   // he ran on since the last picture was drawn
+  assert.ok(new THREE.Vector3().fromBufferAttribute(moved.attributes.position,end).distanceTo(bent)<1e-5,'the afterimage stands where he is, not ahead of him');
   joint.rotation.x=0;syncCostume(rig);root.updateMatrixWorld(true);surface.skeleton.update();
   assert.ok(new THREE.Vector3().fromBufferAttribute(frozen.attributes.position,end).distanceTo(snapshot)<1e-8,'afterimage stays frozen after the fighter moves');
   assert.equal(frozen.attributes.skinWeight,undefined);

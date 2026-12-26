@@ -192,6 +192,7 @@ export function syncCostume(rig){
 }
 export function freezeSkinnedGeometry(source){
   source.updateWorldMatrix(true,false);source.skeleton.bones[0].updateWorldMatrix(true,true);source.skeleton.update();
+  if(source.bindMode==='attached')source.bindMatrixInverse.copy(source.matrixWorld).invert();   // otherwise still that of the last drawn frame: the frozen pose would stand ahead of a runner
   const geometry=source.geometry.clone(),pos=geometry.attributes.position,v=new THREE.Vector3();
   for(let j=0;j<pos.count;j++){source.getVertexPosition(j,v);pos.setXYZ(j,v.x,v.y,v.z);}
   geometry.deleteAttribute('skinIndex');geometry.deleteAttribute('skinWeight');geometry.clearGroups();geometry.computeBoundingSphere();return geometry;

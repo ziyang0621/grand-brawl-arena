@@ -17,7 +17,8 @@ from mathutils import Vector, Quaternion, Matrix
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/blender'))
-import tripo_rig, tripo_combat
+import glb_share
+import tripo_rig, tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_throws
 from tripo_specs import SPECS
 
 CID = sys.argv[sys.argv.index('--') + 1]
@@ -320,6 +321,70 @@ def heal_tears(max_stretch=3.0, passes=6):
     arm.animation_data.action = None
     print('HEALED stretched vertices', healed_total)
 
+
+def soften_tears(probe, limit=.3, rings=6, passes=40):
+    """A long coat hangs over both legs, and the scan's weights switch from one leg to the other between two neighbouring vertices: where the
+    legs open wide (`probe`) the cloth between them tears. Spread that switch over the cloth around every torn edge. Seam copies stay together."""
+    ob, me = body_mesh, body_mesh.data
+    names = {g.index: g.name for g in ob.vertex_groups}
+    spot, ids = {}, []
+    for v in me.vertices:
+        ids.append(spot.setdefault(tuple(round(c, 5) for c in v.co), len(spot)))
+    near = [set() for _ in spot]
+    for e in me.edges:
+        a, b = ids[e.vertices[0]], ids[e.vertices[1]]
+        if a != b:
+            near[a].add(b)
+            near[b].add(a)
+
+    def positions():
+        ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        m = ev.to_mesh()
+        p = [v.co.copy() for v in m.vertices]
+        ev.to_mesh_clear()
+        return p
+    arm.animation_data.action = bpy.data.actions['idle']
+    bpy.context.scene.frame_set(0)
+    update()
+    calm, torn = positions(), set()
+    unit = max(v.z for v in calm) - min(v.z for v in calm)
+    for clip, frame in probe:
+        arm.animation_data.action = bpy.data.actions[clip]
+        bpy.context.scene.frame_set(frame)
+        update()
+        cur = positions()
+        for e in me.edges:
+            a, b = e.vertices
+            if (cur[a] - cur[b]).length - (calm[a] - calm[b]).length > limit * unit / 3:
+                torn.update((ids[a], ids[b]))
+    area = set(torn)
+    for _ in range(rings):
+        area |= {j for i in area for j in near[i]}
+    w = [None] * len(spot)
+    for v in me.vertices:
+        w[ids[v.index]] = {names[g.group]: g.weight for g in v.groups}
+    for _ in range(passes):
+        nxt = {}
+        for i in area:
+            if near[i]:
+                mix = {n: x * .5 for n, x in w[i].items()}
+                for j in near[i]:
+                    for n, x in w[j].items():
+                        mix[n] = mix.get(n, 0) + .5 * x / len(near[i])
+                nxt[i] = mix
+        for i, mix in nxt.items():
+            w[i] = mix
+    for v in me.vertices:
+        if ids[v.index] in area:
+            top = sorted(w[ids[v.index]].items(), key=lambda x: -x[1])[:4]
+            total = sum(x for _, x in top)
+            for g in list(v.groups):
+                ob.vertex_groups[g.group].remove([v.index])
+            for n, x in top:
+                ob.vertex_groups[n].add([v.index], x / total, 'REPLACE')
+    arm.animation_data.action = None
+    print('SOFTENED', len(torn), 'torn,', len(area), 'vertices')
+
 # ---------------------------------------------------------------- the pose vocabulary (pirate units)
 SPINE_FRONT = Vector((0, 1, 0))
 ATTACK_POWER = {'attack_a': 1, 'attack_b': 1, 'heavy': 1.5, 'dash': 1.15, 'shoot': .6, 'grab': .8}
@@ -340,7 +405,67 @@ def arm_pose(name, t, p):
     return right, left, axis
 
 
+DOWN = None      # the tripo_down.Down of the frame being posed, if any
+down_rig = {}
+
+
+def down_pose(name, t):
+    """Knockdown clips: solved upright by apply_pose, turned about the hips and settled on the deck (see tripo_down.py)."""
+    global DOWN
+    if not down_rig:
+        pose('idle', 0)
+        head = {HEAD_TURN.name} | {b.name for b in HEAD_TURN.children_recursive}
+        arms = {b.name for s in (RIGHT, LEFT) for b in [s['upper'], s['fore'], s['wrist']] + list(s['wrist'].children_recursive)}
+        shins = [{b.name for b in [s['shin']] + list(s['shin'].children_recursive)} for s in (RIGHT, LEFT)]
+        probe = tripo_down.Probe(bpy, arm, body_mesh, head - arms, arms, shins, [{s['wrist'].name} | {b.name for b in s['wrist'].children_recursive} for s in (RIGHT, LEFT)])
+        thigh = RIGHT['thigh'].head_local
+        shoulder = M['shoulder_z'] - thigh.z
+        floor = probe.floor()
+        down_rig.update(hip=Vector((thigh.x, 0, thigh.z + M['stand'] + .006 * SL)), floor=floor, ankle=M['ankle_z'] - floor, leg=SL,
+                        arm_body=shoulder / tripo_down.PIRATE_TORSO, palm=.04 * SA, arm_len=RIGHT['upper'].length + RIGHT['fore'].length, probe=probe, reach=shoulder * 1.35,
+                        stance=[Vector((s['thigh'].head_local.x, s['sign'] * (M['hip_y'] + (PIRATE_FOOT.y - PIRATE_HIP_Y) * SL), M['ankle_z'])) for s in (RIGHT, LEFT)])
+        print('DOWN RIG', {k: v for k, v in down_rig.items() if k != 'probe'})
+    right, left, axis = arm_pose('idle', 0, 1)
+    if HAS_WEAPON:
+        axis = HOLD_AXIS[0].copy()
+    s = tripo_down.sample(name, t * tripo_down.CLIPS[name], right, left, axis)
+    body = dict(yaw=s['yaw'], lean=s['lean'], roll=s['roll'], dx=0, dy=0, dz=PIRATE_STAND, head_yaw=s['hy'], head_pitch=s['hp'])
+    feet = [Vector((PIRATE_FOOT.x, sign * PIRATE_FOOT.y, PIRATE_FOOT.z)) + off for sign, off in ((1, s['RF']), (-1, s['LF']))]
+
+    def once(down):
+        global DOWN
+        for b in pb:
+            b.matrix_basis.identity()
+        DOWN = down
+        body['head_pitch'] = s['hp'] + down.nod
+        apply_pose(body, s['R'], s['L'], s['axis'], feet, name)
+        DOWN = None
+        tripo_down.lay(down, pb[ROOT_BONE], update)
+    tripo_down.solve(tripo_down.Down(down_rig, s), down_rig['probe'], down_rig['reach'], once)
+
+
+soles = []
+
+
+def gait_pose(name, t):
+    """Running, starting, stopping (tripo_gait.py): the boots are settled on the deck."""
+    if not soles:
+        pose('idle', 0)
+        soles.append(tripo_gait.Soles(bpy, arm, body_mesh, [{s['shin'].name} | {b.name for b in s['shin'].children_recursive} for s in (RIGHT, LEFT)], SL, RIGHT['thigh'].head_local.x))
+
+    def once(body, feet, right, left, axis):
+        for b in pb:
+            b.matrix_basis.identity()
+        apply_pose(body, right, left, axis, feet, name)
+    right, left, axis = arm_pose(name, t, 1)
+    soles[0].settle(name, STYLE, t, (right, left, HOLD_AXIS[0]), [Vector((PIRATE_FOOT.x, s * PIRATE_FOOT.y, PIRATE_FOOT.z)) for s in (1, -1)], once)
+
+
 def pose(name, t):
+    if name in tripo_down.CLIPS:
+        return down_pose(name, t)
+    if name in tripo_gait.BAKED:
+        return gait_pose(name, t)
     for b in pb:
         b.matrix_basis.identity()
     phase = t * math.tau
@@ -387,7 +512,7 @@ def pose(name, t):
         right, left, axis = skill(name, t, body, feet, right, left, axis)
     elif name == 'ult':
         right, left, axis = STYLE_ULT[STYLE](t, body, feet, right, left, axis)
-    elif name == 'guard':
+    elif name in ('guard', 'guard_hit'):
         right, left = guard_hands(right, left)
         axis = Vector((.12, .4, .9)).normalized()
         body.update(dz=-.06, lean=7, yaw=10, head_yaw=-6)
@@ -467,9 +592,11 @@ def pose(name, t):
     if name == 'carry_walk':
         right, left, axis = Vector((.0, .07, .245)), Vector((.0, -.07, .245)), Vector((.0, .6, .8)).normalized()
         body.update(lean=-3, yaw=body['yaw'] * .35, head_yaw=0, roll=body['roll'] * .5)
-    if SPEC['weapon'] == 'pistol' and name not in ATTACK_POWER and name not in ('skill', 'ult', 'guard', 'carry', 'carry_walk', 'throw', 'toss', 'climb', 'climbTop'):
+    if SPEC['weapon'] == 'pistol' and name not in ATTACK_POWER and name not in ('skill', 'ult', 'guard', 'guard_hit', 'carry', 'carry_walk', 'throw', 'toss', 'climb', 'climbTop'):
         axis = gun_idle_axis(name, axis)
     right, left, axis = tripo_combat.animate(name, t, STYLE, body, feet, right, left, axis)
+    right, left, axis = tripo_flinch.animate(name, t, STYLE, body, feet, right, left, axis)
+    right, left, axis = tripo_throws.animate(name, t, STYLE, body, feet, right, left, axis)
     apply_pose(body, right, left, axis, feet, name)
 
 
@@ -480,35 +607,53 @@ def apply_pose(body, right, left, axis, feet, name):
     pb[ROOT_BONE].location = rest[ROOT_BONE].to_3x3().inverted() @ Vector((body['dx'] * SL, body['dy'] * SL, dz))
     update()
     total = Quaternion(UP, math.radians(body['yaw'])) @ Quaternion(Vector((1, 0, 0)), math.radians(body['roll'])) @ Quaternion(SPINE_FRONT, math.radians(body['lean']))
-    orient(TORSO_LOW.name, Quaternion().slerp(total, .4) @ rest[TORSO_LOW.name].to_quaternion())
+    hips = tripo_gait.pelvis(body, pb[ROOT_BONE], (pb[RIGHT['thigh'].name].head + pb[LEFT['thigh'].name].head) / 2, update)
+    orient(TORSO_LOW.name, hips.slerp(total, .4) @ rest[TORSO_LOW.name].to_quaternion())
     if TORSO_HIGH is not TORSO_LOW:
         orient(TORSO_HIGH.name, total @ rest[TORSO_HIGH.name].to_quaternion())
     head = Quaternion(UP, math.radians(body['yaw'] * .35 + body['head_yaw'])) @ Quaternion(SPINE_FRONT, math.radians(body['lean'] * .4 + body['head_pitch']))
     orient(HEAD_TURN.name, head @ rest[HEAD_TURN.name].to_quaternion())
-    for side, foot in zip((RIGHT, LEFT), feet):
+    for i, (side, foot) in enumerate(zip((RIGHT, LEFT), feet)):
         sign = side['sign']
         target = Vector((side['thigh'].head_local.x + (foot.x - PIRATE_FOOT.x) * SL,
                          sign * M['hip_y'] + (foot.y - sign * PIRATE_HIP_Y) * SL,     # signed: a spin kick swings the foot across the body
                          M['ankle_z'] + (foot.z - PIRATE_FOOT.z) * SL))
+        if DOWN:
+            target = DOWN.foot(i, target)
         limb(side['thigh'], side['shin'], target, (1, 0, .05))
         if HAS_FOOT:
-            orient(side['foot'].name, Quaternion(UP, math.radians(FOOT_TOE_IN * -sign)) @ rest[side['foot'].name].to_quaternion())
+            orient(side['foot'].name, (DOWN.boot(i) if DOWN else Quaternion(SPINE_FRONT, math.radians(body.get('boot', (0, 0))[i]))) @ Quaternion(UP, math.radians(FOOT_TOE_IN * -sign)) @ rest[side['foot'].name].to_quaternion())
         else:
             # No foot bone: the last bone is the boot's lower half. Keep it continuing the shin (straight down), not turned.
             shin_dir = (pb[side['shin'].name].tail - pb[side['shin'].name].head).normalized()
             point(side['foot'].name, shin_dir)
-    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'guard', 'grab'):
+            if DOWN:
+                along = pb[side['foot'].name].matrix.to_quaternion()
+                flat = DOWN.boot(i) @ rest[side['foot'].name].to_quaternion()
+                orient(side['foot'].name, along.slerp(flat, DOWN.sole(i)))
+            elif 'sole' in body:
+                along = pb[side['foot'].name].matrix.to_quaternion()
+                orient(side['foot'].name, along.slerp(Quaternion(SPINE_FRONT, math.radians(body['boot'][i])) @ rest[side['foot'].name].to_quaternion(), min(1, max(0, body['sole'][i]))))
+    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'guard', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
         left = right + axis * .24 + Vector((0, -.07, 0))      # the off hand rides the staff, a hand-span below the fist
     # Elbow bend direction: out and slightly back by default. The cook's narrow shoulders and long arms flare their elbows with that,
     # so his spec asks for 'back' (see tripo_specs.py); changing it for everyone doubled finger stretch on the others.
     px, py = SPEC.get('elbow_pole', (-.15, 1.0))
-    for side, hand, pole in ((RIGHT, right, (px, py, -.2)), (LEFT, left, (px, -py, -.2))):
-        limb(side['upper'], side['fore'], pb[side['upper'].name].head + total @ (hand * SA), total @ Vector(pole))
+    for i, (side, hand, pole) in enumerate(((RIGHT, right, (px, py, -.2)), (LEFT, left, (px, -py, -.2)))):
+        target = pb[side['upper'].name].head + total @ (hand * SA)
+        pole = total @ Vector(pole)
+        if DOWN:
+            shoulder = pb[side['upper'].name].head.copy()
+            target = DOWN.hand(i, target, shoulder)
+            pole = DOWN.elbow(i, pole, target, shoulder)
+        limb(side['upper'], side['fore'], target, pole)
+    if DOWN:
+        axis = DOWN.weapon(axis)
     if HAS_WEAPON:
         wrist = RIGHT['wrist'].name
         if 'ready' not in hand_ready:
             hand_ready['ready'] = pb[wrist].matrix.to_quaternion().copy()
-        orient(wrist, HOLD_AXIS[0].rotation_difference(axis) @ hand_ready['ready'])
+        orient(wrist, HOLD_AXIS[0].rotation_difference(axis) @ hand_ready['bound' if DOWN else 'ready'])
     # Curl the fingers toward the palm. The thumb is the chain whose root is nearest the wrist; neighbours must
     # curl alike or the webbing tears.
     for side, sign in ((RIGHT, -1), (LEFT, 1)):
@@ -661,7 +806,7 @@ def fist_skill(name, t, body, feet, right, left, axis):
 
 def gun_idle_axis(name, axis):
     """Between shots the gunner carries the pistol with the muzzle pointing up and out, not stuck out in front of him."""
-    return HOLD_AXIS[0].copy() if name in ('idle', 'walk', 'run', 'jump', 'fall', 'land', 'hurt', 'knock') else axis
+    return HOLD_AXIS[0].copy() if name in ('idle', 'walk', 'run', 'jump', 'fall', 'land', 'hurt', 'knock') or name in tripo_flinch.CLIPS else axis
 
 
 def gun_melee(name, t, body, feet, right, left, axis):
@@ -865,6 +1010,8 @@ if SPEC['weapon'] == 'pistol':
 elif SPEC['weapon'] == 'staff':
     HOLD_AXIS[0] = Vector((.2, 0, 1)).normalized()       # the staff stands up in the fist
 pose('idle', 0)
+if HAS_WEAPON:      # the hand the prop is bound to; the knockdown clips aim the prop itself from here
+    hand_ready['bound'] = pb[RIGHT['wrist'].name].matrix.to_quaternion().copy()
 WEAPONS = build_weapons()
 
 
@@ -984,6 +1131,13 @@ def apply_stretch(name, t):
 
 
 DURATIONS.update(tripo_combat.CLIPS)
+DURATIONS.update(tripo_gait.CLIPS)
+DURATIONS.update(tripo_flinch.CLIPS)
+DURATIONS.update(tripo_down.CLIPS)
+DURATIONS.update(tripo_throws.CLIPS)
+if '--only' in sys.argv:      # quick pose review: bake these clips, save the .blend, export nothing
+    wanted = sys.argv[sys.argv.index('--only') + 1].split(',')
+    DURATIONS = {k: v for k, v in DURATIONS.items() if k == 'idle' or k in wanted}
 for name, duration in DURATIONS.items():
     action = bpy.data.actions.new(name=name)
     arm.animation_data.action = action
@@ -1001,6 +1155,8 @@ for name, duration in DURATIONS.items():
 
 if '--no-heal' not in sys.argv:
     heal_tears()
+    if SPEC.get('soften_at'):
+        soften_tears(SPEC['soften_at'])
 arm.animation_data.action = bpy.data.actions['idle']
 bpy.context.scene.frame_set(0)
 bpy.context.scene.frame_start, bpy.context.scene.frame_end = 0, 96
@@ -1011,7 +1167,11 @@ extra = list(WEAPONS)
 if SPEC.get('face') and not NO_FACE:
     import tripo_face
     extra += tripo_face.build_face(bpy, arm, body_mesh, SPEC['face'])
+if '--only' in sys.argv:
+    BLEND = Path(sys.argv[sys.argv.index('--out') + 1])
 bpy.ops.wm.save_as_mainfile(filepath=str(BLEND))
+if '--only' in sys.argv:
+    sys.exit()
 bpy.ops.object.select_all(action='DESELECT')
 arm.select_set(True)
 body_mesh.select_set(True)
@@ -1022,7 +1182,7 @@ bpy.context.view_layer.objects.active = arm
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
 META.write_text(json.dumps({'id': CID, 'style': STYLE, 'legScale': round(SL, 4), 'armScale': round(SA, 4),
-                            'walk': {'amp': round(.18 * SL, 4), 'duty': .6}, 'run': {'amp': round(.23 * SL, 4), 'duty': .48},
+                            'walk': {'amp': round(.18 * SL, 4), 'duty': .6}, 'run': {'amp': round(tripo_gait.stride(STYLE) * tripo_gait.GAITS[STYLE]['duty'] / 2 * SL, 4), 'duty': tripo_gait.GAITS[STYLE]['duty']},
                             'hipHeight': round(M['hip_z'] + .5, 4), 'standLift': round(M['stand'], 4), 'look': LOOK}, indent=2))
 print('EXPORTED', OUTPUT)
 # ---- lite build for phones: the same model with every big texture halved (2048 -> 1024), about a quarter of the texture memory
@@ -1031,4 +1191,7 @@ for img in bpy.data.images:
         img.scale(1024, 1024)
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
+for built in (str(OUTPUT), str(OUTPUT).replace('-animated.glb', '-animated-lite.glb')):
+    tripo_throws.slim(built)
+    glb_share.share(built)      # last: it stores equal samples once, across all clips
 print('EXPORTED LITE')

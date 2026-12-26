@@ -24,7 +24,7 @@ async function load(id,lite=false){
 for(const lite of [false,true])test('skinned faces, props and idle poses on '+(lite?'lite':'full')+' models',async()=>{
   for(const id of Object.keys(TRIPO_CHARS)){
     const g=await load(id,lite);
-    for(const [name,frames] of Object.entries({attack_c:22,upper:22,slam:22,brake:10,stagger:12})){
+    for(const [name,frames] of Object.entries({attack_c:22,upper:22,slam:22,brake:14,stagger:16})){
       const clip=g.actions[name]?.getClip();
       assert.ok(clip&&Math.abs(clip.duration-frames/24)<.001,id+' '+name+' duration '+clip?.duration);
       assert.ok(clip.tracks.some(t=>t.times.length>2),id+' '+name+' has animated bones');

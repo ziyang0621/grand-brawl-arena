@@ -8,8 +8,8 @@
     "duty": 0.6
   },
   "run": {
-    "amp": 0.2377,
-    "duty": 0.48
+    "amp": 0.2222,
+    "duty": 0.36
   },
   "hipHeight": 0.5254,
   "standLift": 0.0009,

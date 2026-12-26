@@ -176,14 +176,16 @@ export function preparePortrait(g,body,shell,id){
   g.disposePortrait=()=>texture.dispose();
   return {texture,costume:['swordsman','guardian','cook','gunner','brawler','stormcaller'].indexOf(id),params:new THREE.Vector4(ey*.001,mid*.001,radius*.001,chin*.001)};
 }
-export function inkPortrait(shader,portrait){
+// cues.hit whitens the whole figure for a contact frame; cues.guard lights only its outline while it cannot be hurt.
+export function inkPortrait(shader,portrait,cues={hit:{value:0},guard:{value:0}}){
+  shader.uniforms.uHit=cues.hit;shader.uniforms.uGuard=cues.guard;
   shader.uniforms.uCostume={value:portrait.costume};
   shader.uniforms.uFaceMap={value:portrait.texture};
   shader.uniforms.uFace={value:portrait.params};
 
   shader.vertexShader='attribute vec3 portraitRest; attribute float faceSkin; varying float vSkin;\n'+shader.vertexShader
     .replace('vRest = position;', 'vRest = portraitRest; vSkin = faceSkin;');
-  shader.fragmentShader='varying vec3 vRest; varying float vSkin; uniform sampler2D uFaceMap; uniform vec4 uFace; uniform int uCostume;\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 vRest; varying float vSkin; uniform sampler2D uFaceMap; uniform vec4 uFace; uniform int uCostume; uniform float uHit; uniform float uGuard;\n'+shader.fragmentShader
     .replace('#include <map_fragment>',`#include <map_fragment>
       vec2 facePos = vec2(uFace.y-vRest.z,uFace.x-vRest.y);
       vec2 uvFace = vec2(.5,.68) + vec2(1.,-1.) * facePos / (uFace.z*2.);
@@ -241,5 +243,7 @@ export function inkPortrait(shader,portrait){
     lit+=vec3(.13,.14,.17)*glint + vec3(.19,.17,.13)*smoothstep(.56,.94,edge)*smoothstep(.04,.58,key);
     vec3 faceLight=mix(vec3(.73,.56,.54),vec3(1.06,1.,.96),smoothstep(-.44,.44,key));
     outgoingLight=mix(lit,base*faceLight,painted)+totalEmissiveRadiance*(.79-.54*painted);
+    outgoingLight=mix(outgoingLight,vec3(.28,.86,1.),uGuard*smoothstep(.42,.78,edge)*(1.-painted));
+    outgoingLight=mix(outgoingLight,vec3(1.,.97,.9),uHit);
     #include <opaque_fragment>`);
 }

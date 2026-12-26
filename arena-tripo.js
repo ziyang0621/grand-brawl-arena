@@ -4,7 +4,7 @@ import * as THREE from './vendor/three.module.js';
 // Shared by the game and the isolated motion viewer. The scan faces +X;
 // gameplay and the other characters face +Z. Keep this calibration in one place.
 export const TRIPO_SCALE=3.7;
-export const TRIPO_STRIDE={walk:2*.18*TRIPO_SCALE/.6,run:2*.23*TRIPO_SCALE/.48,carry_walk:2*.18*TRIPO_SCALE/.6};
+export const TRIPO_STRIDE={walk:2*.18*TRIPO_SCALE/.6,run:.48*TRIPO_SCALE/.34,carry_walk:2*.18*TRIPO_SCALE/.6};
 // The projectile spawns the instant the throw button is pressed (see throw/propThrow in arena-core.js),
 // but the throw clip releases at frame 8 of 18. Playing the clip from a few frames in puts the visible
 // release a few hundredths of a second after the press, so hand and projectile leave together.
@@ -15,19 +15,19 @@ export function tossFrame(timeLeft){const k=Math.min(1,Math.max(0,1-timeLeft/TOS
 export const TRIPO_CARRY_BOTTOM=.44,TRIPO_MESH_OFFSET=.499;
 export function tripoCarryHeight(rootScale,bottom=TRIPO_CARRY_BOTTOM){return (bottom+TRIPO_MESH_OFFSET)*rootScale;}
 // Every Tripo character: its model, game scale, where its hips sit in the rig (so they land on the gameplay origin),
-// its stride (from tools/blender/animate_tripo_char.py: amplitude = .18 / .23 x leg scale) and the rig-space height
+// its stride (from tools/blender/animate_tripo_char.py: amplitude = .18 x leg scale; the run's differs per style, see GAITS in tripo_gait.py) and the rig-space height
 // at which a carried load rests. The scan faces +X; the root turns it to game +Z.
-const LEG=r=>({walk:{amp:.18*r,duty:.6},run:{amp:.23*r,duty:.48}});
+const LEG=(r,reach,duty)=>({walk:{amp:.18*r,duty:.6},run:{amp:reach/2*r,duty}});   // reach, duty: how far a boot travels on the deck in a run, and for what share of the cycle
 // scale: the root scale that makes the 1-unit-tall scan the character's game height (the pirate, 3.7, stands ~3.1 tall);
 // hipX: where the hips sit in the rig along the forward axis (the root is shifted so they land on the gameplay origin).
 // walk/run amplitudes come from tools/blender/animate_tripo_char.py (models/tripo-<id>-animated.json).
 export const TRIPO_CHARS={
-  swordsman:{url:'models/tripo-pirate.glb',scale:3.7,hipX:-.19,...LEG(1),carryBottom:.44,look:{head:'Head_2',neck:'Head_1',neckShare:.45},sway:{hair:.45,cloth:.8}},
-  brawler:{url:'models/tripo-brawler-animated.glb',scale:3.4,hipX:.026,...LEG(.5545),carryBottom:.3,look:{head:'bone_5',neck:'bone_4',neckShare:.45},sway:{hair:.9,cloth:.7}},
-  guardian:{url:'models/tripo-guardian-animated.glb',scale:3.7,hipX:-.007,...LEG(1.0334),carryBottom:.52,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:.8,cloth:1.2}},
-  gunner:{url:'models/tripo-gunner-animated.glb',scale:3.5,hipX:.061,...LEG(.8436),carryBottom:.4,look:{head:'Head_3',neck:'Head_2',neckShare:.45},sway:{hair:.7,cloth:.8}},
-  cook:{url:'models/tripo-cook-animated.glb',scale:3.8,hipX:.014,...LEG(1.0986),carryBottom:.58,look:{head:'Head_0',neck:'Spine_1',neckShare:.2},sway:{hair:.6,cloth:.9}},
-  stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9}},
+  swordsman:{url:'models/tripo-pirate.glb',scale:3.7,hipX:-.19,...LEG(1,.48,.34),carryBottom:.44,look:{head:'Head_2',neck:'Head_1',neckShare:.45},sway:{hair:.45,cloth:.8}},
+  brawler:{url:'models/tripo-brawler-animated.glb',scale:3.4,hipX:.026,...LEG(.5545,.42,.27),carryBottom:.3,look:{head:'bone_5',neck:'bone_4',neckShare:.45},sway:{hair:.9,cloth:.7}},
+  guardian:{url:'models/tripo-guardian-animated.glb',scale:3.7,hipX:-.007,...LEG(1.0334,.43,.36),carryBottom:.52,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:.8,cloth:1.2}},
+  gunner:{url:'models/tripo-gunner-animated.glb',scale:3.5,hipX:.061,...LEG(.8436,.48,.34),carryBottom:.4,look:{head:'Head_3',neck:'Head_2',neckShare:.45},sway:{hair:.7,cloth:.8}},
+  cook:{url:'models/tripo-cook-animated.glb',scale:3.8,hipX:.014,...LEG(1.0986,.49,.32),carryBottom:.58,look:{head:'Head_0',neck:'Spine_1',neckShare:.2},sway:{hair:.6,cloth:.9}},
+  stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985,.43,.32),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9}},
 };
 export function tripoStride(cfg){const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty;return {walk:w,carry_walk:w,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};}
 
@@ -162,7 +162,7 @@ function patchSway(material,uniforms,previous,portrait){
     if(material.isMeshStandardMaterial){
       shader.vertexShader='varying float vHairWeight;\n'+shader.vertexShader.replace('vRest = position;', 'vRest = position; vHairWeight = _hair;');
       shader.fragmentShader='varying float vHairWeight;\n'+shader.fragmentShader;
-      if(portrait)inkPortrait(shader,portrait);
+      if(portrait)inkPortrait(shader,portrait,uniforms);
     }
   };
   material.customProgramCacheKey=()=>portrait?'painted-roster':'tripo-cel';
@@ -172,7 +172,7 @@ export function attachSway(g,cfg){
   let body=null;g.root.traverse(o=>{if(o.isSkinnedMesh&&!o.userData.ink&&o.geometry.attributes._hair&&(!body||o.geometry.attributes.position.count>body.geometry.attributes.position.count))body=o;});
   g.tripoLook={spine:boneByName(g,'Spine_0'),head:boneByName(g,cfg.look?.head),neck:boneByName(g,cfg.look?.neck),neckShare:cfg.look?.neckShare??.45,w:0,yaw:0,pitch:0};
   if(!body){g.tripoSway=null;return;}
-  const uniforms={hair:{value:new THREE.Vector3()},cloth:{value:new THREE.Vector3()}};
+  const uniforms={hair:{value:new THREE.Vector3()},cloth:{value:new THREE.Vector3()},hit:{value:0},guard:{value:0}};
   // Legacy decal meshes are kept in the source files for Blender inspection.
   g.root.traverse(o=>{if(/^Tripo(Eyes|Blush|Brow|Mouth|Tear)/.test(o.name))o.visible=false;});
   const shell=body.parent.children.find(o=>o.userData.ink&&o.geometry===body.geometry);

@@ -2,16 +2,16 @@
 
 这是一款使用 Three.js 制作的网页版 3D 乱斗游戏原型，目标是做出类似《One Piece Grand Battle》风格的港口竞技场：角色可以移动、跳跃、攻击、格挡、抓取、投摔、使用道具，并支持朋友通过房间码联机。
 
-## 当前进度 · v124 · 2026-12-23
+## 当前进度 · v127 · 2026-12-24
 
-**从 [HANDOFF.md](HANDOFF.md) 开始接手。** 使用 `~/grand-brawl-arena` 下的 `touch-controls` 分支。v115 至 v124 已提交并推送。
+**从 [HANDOFF.md](HANDOFF.md) 开始接手。** 使用 `~/grand-brawl-arena` 下的 `touch-controls` 分支。v115 至 v124 已提交并推送，v125 至 v127 见交接说明。
 
 - [打开选人页](http://127.0.0.1:4192/three-preview.html?tripo=1&v=123) · [直接练习奥义](http://127.0.0.1:4192/three-preview.html?tripo=1&v=123&practice=items) · [操作与模式](README.md) · [模型重建](tools/blender/README.md)
 - 若本机服务没有运行，在项目根目录执行 `PORT=4192 npm start`。六个原创角色、三张地图，支持单挑、三命、四人乱斗、2v2、悬赏航线和练习。PeerJS 联机限双人对战，房主负责模拟。
-- 最近完成的是满气练习。选好角色和地图后按 P，按住 R 再按 L 放终极奥义。打空也能在冷却结束后回满三格气。H 打开全部按键。
+- 最近完成的是跑步、受击方向、奥义镜头和抓取投掷（v127）。满气练习：选好角色和地图后按 P，按住 R 再按 L 放终极奥义。打空也能在冷却结束后回满三格气。H 打开全部按键。
 - 验证记录见 [交接说明](HANDOFF.md)。接下来优先在两台设备上验证联机，并用实体手柄和手机复核输入。以下为历史日志，旧版本号、链接和测试数字仅记录当时状态。
 
-### v115 至 v124 进度索引
+### v115 至 v127 进度索引
 
 | 版本 | 已完成 | 主要代码 |
 | --- | --- | --- |
@@ -22,6 +22,9 @@
 | v122 | 标准手柄、分支连招、三级奥义漫画分镜、撞墙坍塌、残血喘气和挑衅 | `arena-session.js`、`arena-core.js`、`arena-tripo.js`、`arena.js` |
 | v123 | 满气练习入口、开场距离、自动回气和退出时恢复模式 | `three-preview.html`、`arena.js`、`arena-core.js`、`tests/full-practice.test.js` |
 | v124 | 联机断线重连、刷新后回到原对局、双窗口联机检查脚本 | `arena-session.js`、`arena.js`、`tools/net-check.mjs` |
+| v125 | 会防守的电脑和三档难度、受击白闪与无敌描边、自动对战调参脚本 | `arena-core.js`、`arena-feedback.js`、`arena-portrait.js`、`tools/cpu-lab.mjs` |
+| v126 | 六人完整的击倒动作：摔出、着地、躺地、起身，站立 KO 跪倒，躺地时间和起身无敌 | `arena-down.js`、`arena-core.js`、`tools/blender/tripo_down.py` |
+| v127 | 起跑、急停和转身，按方向受击，六人各自的奥义镜头、举人姿势和投法，投掷有出手时间 | `arena-gait.js`、`arena-flinch.js`、`arena-cine.js`、`arena-throws.js`、`tools/blender/tripo_gait.py`、`tripo_flinch.py`、`tripo_throws.py` |
 
 ## 历史记录 · 2026 年 10 月起
 
@@ -925,3 +928,11 @@ Cloudflare Quick Tunnel 地址是临时的，可能随时失效；不要把历�
 ## 2026-12-23 · v124
 
 联机掉线不再作废对局：冻结并保留座位 45 秒，访客自动重连，刷新页面也能回来。信令服务器断线不再关闭房间。新增 `tools/net-check.mjs` 双窗口实连检查。细节与限制见 HANDOFF.md 的 v124 条目。
+
+## 2026-12-24 · v125
+
+电脑对手会格挡、翻滚、挣脱抓取、受身和场边自救，选人页可选简单、普通、困难。受击改为短促白闪，无敌改为轮廓光，奥义期间角色保持原色。细节、参数和已知问题见 HANDOFF.md。
+
+## 2026-12-24 · v126
+
+被打飞的角色现在会顺着受力方向摔出去、着地、躺下、撑手起身，长距离击飞会空翻一圈，站着被打倒会先跪再趴。着地后至少躺 0.55 秒，起身时无敌，躺着最多再被追打一次。细节见 HANDOFF.md。

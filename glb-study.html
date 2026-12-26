@@ -50,7 +50,7 @@ $('who').onchange=()=>{params.set('m',$('who').value);location.search=params;};
 const model=await loadGlbModel(tripo?tripoUrl(cfg):'models/'+id+'.glb');
 const ch=instantiate(model,{preserveMaterials:tripo,ink:tripo?.0034:.022,inkSkip:n=>/^Tripo(Eyes|Blush|Brow|Mouth|Tear)/.test(n)});
 if(tripo)configureTripo(ch,cfg);pivot.add(ch.root);
-const names={idle:'待机',walk:'行走',run:'奔跑',jump:'起跳',fall:'下落',land:'落地',attack_a:'一段攻击',attack_b:'二段攻击',attack_c:'三段终结',upper:'上挑',slam:'空中下砸',brake:'急停',stagger:'重受击',heavy:'重击',dash:'冲刺',shoot:'远攻',skill:'技能',ult:'必杀',guard:'格挡',hurt:'受击',carry:'举起',grab:'抓取',knock:'击飞',throw:'投掷',toss:'抛箱',climb:'爬梯',climbTop:'翻上平台',carry_walk:'负重移动'};
+const names={idle:'待机',walk:'行走',run:'奔跑',jump:'起跳',fall:'下落',land:'落地',attack_a:'一段攻击',attack_b:'二段攻击',attack_c:'三段终结',upper:'上挑',slam:'空中下砸',brake:'急停',stagger:'重受击',heavy:'重击',dash:'冲刺',shoot:'远攻',skill:'技能',ult:'必杀',guard:'格挡',hurt:'受击',carry:'举起',grab:'抓取',knock:'击飞',down_back:'仰面倒地',down_front:'俯身倒地',collapse:'跪倒',throw:'投掷',toss:'抛箱',climb:'爬梯',climbTop:'翻上平台',carry_walk:'负重移动'};
 const list=Object.keys(ch.actions),clips=$('clips'),angle=$('angle'),pause=$('pause'),frame=$('frame');
 for(const name of list)clips.add(new Option(names[name]||name,name));
 const moods={normal:{},attack:{brows:'angry',mouth:'shout'},guard:{brows:'angry',mouth:'grit'},hurt:{eyes:'hurt',mouth:'shout'},happy:{eyes:'closed',mouth:'grin'},low:{brows:'sad',mouth:'frown',tear:true}};
@@ -86,7 +86,7 @@ function render(){
   pivot.rotation.y=yaw;shadow.visible=!zoom;
   const name=clips.value,mood=$('emotion').value;
   const action=['attack_a','attack_b','attack_c','upper','slam','heavy','skill','ult','shoot','dash'].includes(name);
-  const face=tripoExpression({striking:action,attackTime:+action,guarding:name==='guard',hurt:name==='hurt'||name==='stagger'||name==='knock',blink:elapsed%3.8>3.66});
+  const face=tripoExpression({striking:action,attackTime:+action,guarding:name==='guard',hurt:name==='hurt'||name==='stagger'||['knock','down_back','down_front','collapse'].includes(name),blink:elapsed%3.8>3.66});
   ch.drawFace?.(mood==='auto'?face:moods[mood]);
   if(zoom&&ch.tripoLook?.head){
     ch.tripoLook.head.getWorldPosition(eye);

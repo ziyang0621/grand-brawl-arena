@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=47">
+<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=48">
 </head>
 <body>
 <main id="arena" aria-label="海贼大乱斗 3D 竞技场"></main>
@@ -56,7 +56,7 @@
     <div class="pick-row extra" hidden><h2><span class="chip p3">3P</span>队友 / 对手 <small class="rowhint" id="p3Hint"></small></h2><div class="roster" id="p3Roster"></div></div>
     <div class="pick-row extra" hidden><h2><span class="chip p4">4P</span>对手 <small class="rowhint" id="p4Hint"></small></h2><div class="roster" id="p4Roster"></div></div>
     <div class="pick-row"><h2>选择场地</h2><div class="stages" id="stageList"></div></div>
-    <div class="modes"><button id="training">对手：战斗 AI</button><button id="livesMode">三命模式：关</button><button id="brawlMode">四人乱斗：关</button><button id="teamMode">2v2 组队：关</button><button id="platformPractice">跳台练习</button><span class="rule" id="ruleLabel">三局两胜 · 每局 99 秒</span></div>
+    <div class="modes"><button id="training">对手：战斗 AI</button><button id="cpuLevel">电脑难度：普通</button><button id="livesMode">三命模式：关</button><button id="brawlMode">四人乱斗：关</button><button id="teamMode">2v2 组队：关</button><button id="platformPractice">跳台练习</button><span class="rule" id="ruleLabel">三局两胜 · 每局 99 秒</span></div>
     <section class="network" aria-label="3D 联机房间">
       <strong id="netStatus">单人练习</strong><button id="host3d">创建房间</button><input id="room3d" maxlength="4" placeholder="房间码" aria-label="四位房间码"><button id="join3d">加入房间</button><button id="leave3d" class="hide">退出房间</button><span id="room3dLabel"></span>
     </section>
@@ -104,6 +104,7 @@
 <p><b>拼刀</b> 双方正面对攻会弹开。单挑时两记近战重招相撞，1.15 秒内连按 J（触屏点「攻」）争胜。平手双方弹开。</p>
 <p><b>一闪</b> 在正面近战命中前按 R，精准格挡后 0.45 秒内按 J 击退或 U 挑飞。<b>热血觉醒</b> 体力降至 35 或以下时站稳自动触发。也可先按住 R 再按 Shift（触屏按住防再点闪），花一格气提前震开近身对手。两种方式共用每回合一次的机会，持续 8 秒。移动加快 15%，J 命中可接 U 或 L，每次重击可硬扛一次普通轻击，仍会扣血。</p>
 <p><b>三连击也各有特点</b>：铁拳出拳最快；蓝潮最慢但第三击是盾击，能破防；灶火的踢击会带着他向前；火哨第三击贴身重击推得最远；云雀第三击带电，对手会减速。CPU 对手也会按各自的距离打：火哨、云雀拉开距离用远程 U，其他人在 J 和 U 的间距里用 U 试探。</p>
+<p><b>电脑难度</b>：选人页可选简单、普通、困难。难度越高，电脑越常格挡、翻滚和还手，伤害和血量不变。电脑一直格挡时，用 U 破防或用 I 抓取；反复用同一招会被看穿。</p>
 <p><b>J</b> 是近身攻击，<b>U</b> 比 J 远：红帆、蓝潮、铁拳只远一点点，灶火更远，火哨和云雀是远程弹。所有角色的 <b>移动＋J</b> 都是向前冲的近身攻击，没有远程普通攻击。连按 <b>J</b> 接三段连击。<b>U</b> 重击，<b>W＋U</b> 上挑把对手打上天：立刻跳起连按 <b>J</b> 空中追击，第三下空中攻击把对手砸地反弹。双击方向键奔跑，奔跑中的移动技突进更远。空中 U 下砸。<b>I</b> 抓人或举箱；抓住后 <b>J</b> 前投、<b>U</b> 高投；被抓后连按 <b>J/U/I</b> 挣脱。每个角色的抓投不同：<b>铁拳</b>抱摔最痛；<b>灶火</b>腿长抓得最远；<b>火哨</b>松手时近身开一枪，把人扔得最远；<b>蓝潮</b>松手时盾牌撞飞对手；<b>云雀</b>电击，对手被扔出后减速；<b>红帆</b>标准擒抱。</p>
 <h3>连招与场地联动</h3>
 <p><b>铁拳 U</b> 把对手拉到身前并挑起，可接空中 J；<b>云雀</b>的雷球和第三击让对手“触电”，下一击伤害 +25%；<b>蓝潮</b>的盾牌飞回来时会把对手拖向自己；<b>火哨</b>的重弹让对手踉跄；<b>红帆</b>的飞斩让对手减速。冰面上触电会整个人冻住，温泉里触电会额外受伤，沙暴会把所有飞行的招式吹向下风。</p>
@@ -142,6 +143,6 @@
 <div id="tourScore" hidden></div>
 <dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><canvas id="replayScreen" width="480" height="270" aria-label="终结慢镜" hidden></canvas><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="replay" hidden>终结回放</button><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
 <div id="netHold" role="status" hidden><strong id="netHoldTitle"></strong><span id="netHoldText"></span><button id="netHoldLeave">不等了，退出对局</button></div>
-<script type="module" src="arena.js?v=124"></script>
+<script type="module" src="arena.js?v=127"></script>
 </body>
 </html>

@@ -129,7 +129,9 @@ test('support leg stays nearly straight standing and walking (no permanent half-
   const worstBoth=(clip,times)=>Math.max(...times.flatMap(time=>{pose(clip,time);return [flexion('Right').bend,flexion('Left').bend];}));
   assert.ok(worstBoth('idle',[0,.25,.5,.75])<8,'standing knees must be nearly straight (measured 2.5)');
   assert.ok(worstSupport('walk',Array.from({length:16},(_,i)=>i/16))<31,'planted walking leg must stay nearly straight (measured max 24)');
-  assert.ok(worstSupport('run',Array.from({length:16},(_,i)=>i/16))<42,'planted running leg bend must stay reasonable (measured max 36)');
+  // A real run gives under the weight (42 at midstance, 52 as the heel lifts), then the leg drives out straight.
+  assert.ok(worstSupport('run',Array.from({length:16},(_,i)=>i/24))<58,'planted running leg bend must stay reasonable (measured max 52)');
+  for(const [side,f] of [['Right',6],['Left',14]]){pose('run',f/24);assert.ok(flexion(side).bend<10,side+' leg must push off straight (measured 2)');}
 });
 
 test('skill clip has a distinct coil pose, an arms-out spin pose and a clean return',{skip:!fs.existsSync(file)},async()=>{
@@ -222,8 +224,7 @@ test('exported face has every expression decal, skinned to the head',{skip:!fs.e
 test('carried loads rest on the head with both hands up at its sides',{skip:!fs.existsSync(file)},async()=>{
   const {g,bone,pose}=await model(),CRATE=.95/(3.1);   // a crate is .95 game units; the rig is scaled 3.1 in game
   const armZ=b=>b.getWorldPosition(new THREE.Vector3()).y/TRIPO_SCALE-TRIPO_MESH_OFFSET;
-  assert.ok(g.actions.carry,'the overhead carry clip must exist (used for crates and for lifting an opponent)');
-  assert.ok(!g.actions.hold&&!g.actions.hold_walk,'old chest-height hold clips are gone');
+  assert.ok(g.actions.carry,'the overhead carry clip must exist (used for crates and items; opponents have their own grips, tests/throws.test.js)');
   pose('carry',0);
   const r=bone('0_Right_Limb_2'),l=bone('0_Left_Limb_2'),head=bone('Head_2'),rp=r.getWorldPosition(new THREE.Vector3()),lp=l.getWorldPosition(new THREE.Vector3());
   assert.ok(armZ(r)>armZ(head)+.12&&armZ(l)>armZ(head)+.12,'both hands are raised above the head');

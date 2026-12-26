@@ -14,7 +14,8 @@ from mathutils import Vector, Quaternion, Matrix
 ROOT = Path(__file__).resolve().parents[2]
 import sys
 sys.path.insert(0, str(ROOT / 'tools/blender'))
-import tripo_combat
+import glb_share
+import tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_rig, tripo_throws
 SOURCE = ROOT / 'models/tripo-pirate/tripo-out/tripo-pirate-rig-ebbdda11/model.glb'
 OUTPUT = ROOT / 'models/tripo-pirate-animated.glb'
 BLEND = ROOT / 'models/tripo-pirate-animated.blend'
@@ -393,8 +394,48 @@ ATTACK_POWER={'attack_a':1,'attack_b':1,'heavy':1.5,'dash':1.15,'shoot':.6,'grab
 # ~2 cm ABOVE rest height: stand at +2 cm, and only sink where a foot reaches far ahead.
 STAND=.02
 
+DOWN=None      # the tripo_down.Down of the frame being posed, if any
+down_rig={}
+def down_pose(name,t):
+    """Knockdown clips: solved upright, turned about the hips and settled on the deck (see tripo_down.py)."""
+    if not down_rig:
+        pose('idle',0)
+        ob=max((o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('tripo') and not o.name.startswith('Tripo')),key=lambda o:len(o.data.vertices))
+        names=lambda b:{b.name}|{c.name for c in b.children_recursive}
+        arms=names(arm.data.bones[R+'0'])|names(arm.data.bones[L+'0'])
+        probe=tripo_down.Probe(bpy,arm,ob,names(arm.data.bones['tripo::Head_0'])-arms,arms,[names(arm.data.bones[RL+'1']),names(arm.data.bones[LL+'1'])],[names(arm.data.bones[R+'2']),names(arm.data.bones[L+'2'])])
+        thigh=arm.data.bones[RL+'0'].head_local;shoulder=arm.data.bones[R+'0'].head_local.z-thigh.z;floor=probe.floor()
+        stance=[Vector((-.19,y,-.4191)) for y in (.105,-.105)]
+        down_rig.update(hip=Vector((thigh.x,0,thigh.z+STAND)),floor=floor,ankle=-.4191-floor,leg=1,arm_body=shoulder/tripo_down.PIRATE_TORSO,palm=.04,arm_len=arm.data.bones[R+'0'].length+arm.data.bones[R+'1'].length,probe=probe,reach=shoulder*1.35,stance=stance)
+        print('DOWN RIG',{k:v for k,v in down_rig.items() if k!='probe'},'shoulder over hip',shoulder)
+    s=tripo_down.sample(name,t*tripo_down.CLIPS[name],Vector((.145,.025,-.155)),Vector((.075,-.035,-.19)),READY_BLADE)
+    body=dict(yaw=s['yaw'],lean=s['lean'],roll=s['roll'],dx=0,dy=0,dz=STAND,head_yaw=s['hy'],head_pitch=s['hp'])
+    feet=[Vector((-.19,.105,-.4191))+s['RF'],Vector((-.19,-.105,-.4191))+s['LF']]
+    def once(down):
+        global DOWN
+        for b in pb: b.matrix_basis.identity()
+        DOWN=down
+        body['head_pitch']=s['hp']+down.nod
+        apply_pose(body,s['R'],s['L'],s['axis'],feet)
+        DOWN=None
+        tripo_down.lay(down,pb[ROOT_BONE],update)
+    tripo_down.solve(tripo_down.Down(down_rig,s),down_rig['probe'],down_rig['reach'],once)
+
+soles=[]
+def gait_pose(name,t):
+    """Running, starting, stopping (tripo_gait.py): the boots are settled on the deck."""
+    if not soles:
+        pose('idle',0)
+        ob=max((o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('tripo') and not o.name.startswith('Tripo')),key=lambda o:len(o.data.vertices))
+        soles.append(tripo_gait.Soles(bpy,arm,ob,[{p+'1'}|{b.name for b in arm.data.bones[p+'1'].children_recursive} for p in (RL,LL)],1,-.19))
+    def once(body,feet,right,left,blade):
+        for b in pb: b.matrix_basis.identity()
+        apply_pose(body,right,left,blade,feet)
+    soles[0].settle(name,'sword',t,((.145,.025,-.155),(.075,-.035,-.19),READY_BLADE),[Vector((-.19,y,-.4191)) for y in (.105,-.105)],once)
+
 def pose(name,t):
-    global hand_ready
+    if name in tripo_down.CLIPS: return down_pose(name,t)
+    if name in tripo_gait.BAKED: return gait_pose(name,t)
     for b in pb: b.matrix_basis.identity()
     phase=t*math.tau
     body=dict(yaw=0,lean=0,roll=0,dx=0,dy=0,dz=STAND,head_yaw=0,head_pitch=0)
@@ -478,7 +519,7 @@ def pose(name,t):
         body.update(yaw=cr(list(zip(T,[0,30,34,0,0,0])),t),lean=cr(list(zip(T,[0,-10,-12,12,14,0])),t),
                     dz=STAND+cr(list(zip(T,[0,-.03,-.06,-.045,-.04,0])),t),roll=cr(list(zip(T,[0,-3,-4,0,0,0])),t),
                     head_yaw=cr(list(zip(T,[0,-12,-14,0,0,0])),t))
-    elif name=='guard':
+    elif name in ('guard','guard_hit'):
         right=Vector((.15,-.065,-.01));left=Vector((.15,.045,-.015));blade=Vector((.12,.4,.9)).normalized()
         body.update(dz=-.06,lean=7,yaw=10,head_yaw=-6)
     elif name=='carry':
@@ -584,19 +625,32 @@ def pose(name,t):
         right=Vector((.0,.07,.245));left=Vector((.0,-.07,.245));blade=Vector((.0,.6,.8)).normalized()
         body.update(lean=-3,yaw=body['yaw']*.35,head_yaw=0,roll=body['roll']*.5)
     right,left,blade=tripo_combat.animate(name,t,'sword',body,feet,right,left,blade)
+    right,left,blade=tripo_flinch.animate(name,t,'sword',body,feet,right,left,blade)
+    right,left,blade=tripo_throws.animate(name,t,'sword',body,feet,right,left,blade)
+    apply_pose(body,right,left,blade,feet)
+
+def apply_pose(body,right,left,blade,feet):
+    global hand_ready
     pb[ROOT_BONE].location=rest[ROOT_BONE].to_3x3().inverted() @ Vector((body['dx'],body['dy'],body['dz']))
     update()
     total=Quaternion(UP,math.radians(body['yaw'])) @ Quaternion(Vector((1,0,0)),math.radians(body['roll'])) @ Quaternion(SPINE_FRONT,math.radians(body['lean']))
-    orient('tripo::Spine_0',Quaternion().slerp(total,.4) @ rest['tripo::Spine_0'].to_quaternion())
+    hips=tripo_gait.pelvis(body,pb[ROOT_BONE],(pb[RL+'0'].head+pb[LL+'0'].head)/2,update)
+    orient('tripo::Spine_0',hips.slerp(total,.4) @ rest['tripo::Spine_0'].to_quaternion())
     orient('tripo::Spine_1',total @ rest['tripo::Spine_1'].to_quaternion())
     head=Quaternion(UP,math.radians(body['yaw']*.35+body['head_yaw'])) @ Quaternion(SPINE_FRONT,math.radians(body['lean']*.4+body['head_pitch']))
     orient('tripo::Head_0',head @ rest['tripo::Head_0'].to_quaternion())
-    for prefix,target in zip((RL,LL),feet):
+    for i,(prefix,target) in enumerate(zip((RL,LL),feet)):
+        if DOWN: target=DOWN.foot(i,target)
         limb(prefix,target,(1,0,.05))
         # The scan's boots splay ~29 degrees outward; turn them to ~8 degrees.
-        orient(prefix+'2',Quaternion(UP,math.radians(TOE_IN*(-1 if prefix==RL else 1))) @ rest[prefix+'2'].to_quaternion())
-    limb(R,pb[R+'0'].head+total@right,total@Vector((-.15,1,-.2)))
-    limb(L,pb[L+'0'].head+total@left,total@Vector((-.15,-1,-.2)))
+        orient(prefix+'2',(DOWN.boot(i) if DOWN else Quaternion(SPINE_FRONT,math.radians(body.get('boot',(0,0))[i]))) @ Quaternion(UP,math.radians(TOE_IN*(-1 if prefix==RL else 1))) @ rest[prefix+'2'].to_quaternion())
+    for i,(prefix,hand,side) in enumerate(((R,right,1),(L,left,-1))):
+        target=pb[prefix+'0'].head+total@hand
+        pole=total@Vector((-.15,side,-.2))
+        if DOWN:
+            shoulder=pb[prefix+'0'].head.copy();target=DOWN.hand(i,target,shoulder);pole=DOWN.elbow(i,pole,target,shoulder)
+        limb(prefix,target,pole)
+    if DOWN: blade=DOWN.weapon(blade)
     if hand_ready is None: hand_ready=pb[HAND].matrix.to_quaternion().copy()
     orient(HAND,READY_BLADE.rotation_difference(blade) @ hand_ready)
     # Curl toward the palm in bind-space, transformed into each joint's actual
@@ -647,6 +701,13 @@ sword.modifiers.new('Wrist skin','ARMATURE').object=arm
 
 durations={'ult':72,'climbTop':12,'climb':24,'carry_walk':24,'knock':16,'throw':18,'toss':18,'idle':96,'walk':24,'run':16,'attack_a':22,'attack_b':22,'heavy':22,'dash':22,'shoot':22,'skill':28,'guard':12,'hurt':10,'jump':18,'fall':22,'land':16,'carry':12,'grab':22}
 durations.update(tripo_combat.CLIPS)
+durations.update(tripo_gait.CLIPS)
+durations.update(tripo_flinch.CLIPS)
+durations.update(tripo_down.CLIPS)
+durations.update(tripo_throws.CLIPS)
+if '--only' in sys.argv:      # quick pose review: bake these clips, save the .blend, export nothing
+    wanted=sys.argv[sys.argv.index('--only')+1].split(',')
+    durations={k:v for k,v in durations.items() if k=='idle' or k in wanted}
 for name,duration in durations.items():
     action=bpy.data.actions.new(name=name);arm.animation_data.action=action
     for frame in range(duration+1):
@@ -667,7 +728,9 @@ import tripo_rig, tripo_sway
 _ob=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.startswith('tripo') and not o.name.startswith('TripoCutlass'))
 LOOK=tripo_sway.paint(bpy,arm,_ob,tripo_rig.discover(arm),(0.0,.352),
                       {'sway': {'cloth_start': .95, 'cloth_full': 1.55, 'short_hem': True}})
+if '--only' in sys.argv: BLEND=Path(sys.argv[sys.argv.index('--out')+1])
 bpy.ops.wm.save_as_mainfile(filepath=str(BLEND))
+if '--only' in sys.argv: sys.exit()
 bpy.ops.object.select_all(action='DESELECT')
 arm.select_set(True);sword.select_set(True)
 for dec in decals: dec.select_set(True)
@@ -684,4 +747,7 @@ for img in bpy.data.images:
         img.scale(1024, 1024)
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
+for built in (str(OUTPUT), str(OUTPUT).replace('-animated.glb', '-animated-lite.glb')):
+    tripo_throws.slim(built)
+    glb_share.share(built)      # last: it stores equal samples once, across all clips
 print('EXPORTED LITE')
