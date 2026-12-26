@@ -87,7 +87,7 @@ for(const stage of ['port','snow','desert']){
   test(stage+' only a landed level three can flatten a building in one strike',()=>{
     for(const level of [2,3]){
       const {w,p}=setup('swordsman',stage);
-      skill(w,p,level);frames(w,540);
+      skill(w,p,level);frames(w,840);   // the wall falls when the film ends: his now runs 5 s
       assert.equal(w.walls.filter(m=>!m.hp).length,level===3?1:0);
     }
   });

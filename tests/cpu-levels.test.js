@@ -93,7 +93,7 @@ test('dodging one repeated move never becomes certain, and is forgotten',()=>see
   const {w,p,q}=duel(2);q.cpu={seen:{},last:'grab',lastTick:w.tick-600,repeat:5};grab(w,p);step(w,{});assert.equal(q.cpu.repeat,0);
 }));
 test('the losing fighter is not left white when a single-round match ends on the killing hit',()=>{
-  const {w,p,q}=duel(1);w.autoplay=false;q.hp=1;q.attackCD=9;q.cpuLevel=0;const s={};let peak=0;
+  const {w,p,q}=duel(1);w.autoplay=false;w.online=true;w.remoteInput={};q.hp=1;const s={};let peak=0;   // nobody steers him: a CPU walks away now and then
   for(let t=0;t<3;t+=1/60){if(!w.ended&&p.attackTime<=0)attack(w,p);step(w,{});step(w,{});
     peak=Math.max(peak,bodyCue(s,q,{frozen:w.hitStop>0&&!w.ended,dt:1/60}).hit);}
   assert.equal(w.ended,true);assert.ok(peak>.5);assert.equal(s.pop,0);

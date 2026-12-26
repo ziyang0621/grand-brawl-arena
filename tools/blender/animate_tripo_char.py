@@ -18,7 +18,7 @@ from mathutils import Vector, Quaternion, Matrix
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/blender'))
 import glb_share
-import tripo_rig, tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_throws
+import tripo_rig, tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_throws, tripo_ults
 from tripo_specs import SPECS
 
 CID = sys.argv[sys.argv.index('--') + 1]
@@ -597,6 +597,7 @@ def pose(name, t):
     right, left, axis = tripo_combat.animate(name, t, STYLE, body, feet, right, left, axis)
     right, left, axis = tripo_flinch.animate(name, t, STYLE, body, feet, right, left, axis)
     right, left, axis = tripo_throws.animate(name, t, STYLE, body, feet, right, left, axis)
+    right, left, axis = tripo_ults.animate(name, t, STYLE, body, feet, right, left, axis)
     apply_pose(body, right, left, axis, feet, name)
 
 
@@ -634,7 +635,7 @@ def apply_pose(body, right, left, axis, feet, name):
             elif 'sole' in body:
                 along = pb[side['foot'].name].matrix.to_quaternion()
                 orient(side['foot'].name, along.slerp(Quaternion(SPINE_FRONT, math.radians(body['boot'][i])) @ rest[side['foot'].name].to_quaternion(), min(1, max(0, body['sole'][i]))))
-    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'guard', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
+    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'ult_ready', 'guard', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
         left = right + axis * .24 + Vector((0, -.07, 0))      # the off hand rides the staff, a hand-span below the fist
     # Elbow bend direction: out and slightly back by default. The cook's narrow shoulders and long arms flare their elbows with that,
     # so his spec asks for 'back' (see tripo_specs.py); changing it for everyone doubled finger stretch on the others.
@@ -1123,6 +1124,8 @@ def apply_stretch(name, t):
         return []
     arm_bones = [RIGHT['upper'].name, RIGHT['fore'].name, RIGHT['wrist'].name]
     s = cr([(0, 1.0), (.23, 1.0), (.36, 1.5), (.41, 2.0), (.6, 1.9), (.82, 1.3), (1, 1.0)], t) if name == 'heavy' else cr([(0, 1.0), (.79, 1.0), (.82, 2.3), (.9, 2.1), (.97, 1.2), (1, 1.0)], t) if name == 'ult' else 1.0
+    own = tripo_ults.stretch(name, t, STYLE)
+    s = s if own is None else own
     for n in arm_bones[:2]:
         pb[n].scale = Vector((1, s, 1))
     pb[arm_bones[2]].scale = Vector((1, 1 / s, 1))
@@ -1135,6 +1138,7 @@ DURATIONS.update(tripo_gait.CLIPS)
 DURATIONS.update(tripo_flinch.CLIPS)
 DURATIONS.update(tripo_down.CLIPS)
 DURATIONS.update(tripo_throws.CLIPS)
+DURATIONS.update(tripo_ults.clips(STYLE))
 if '--only' in sys.argv:      # quick pose review: bake these clips, save the .blend, export nothing
     wanted = sys.argv[sys.argv.index('--only') + 1].split(',')
     DURATIONS = {k: v for k, v in DURATIONS.items() if k == 'idle' or k in wanted}
@@ -1192,6 +1196,6 @@ for img in bpy.data.images:
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
 for built in (str(OUTPUT), str(OUTPUT).replace('-animated.glb', '-animated-lite.glb')):
-    tripo_throws.slim(built)
+    tripo_throws.slim(built, tripo_ults.clips(STYLE))
     glb_share.share(built)      # last: it stores equal samples once, across all clips
 print('EXPORTED LITE')

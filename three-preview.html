@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=48">
+<title>Grand Brawl · 海贼大乱斗</title><link rel="icon" href="data:,"><link rel="stylesheet" href="arena.css?v=49">
 </head>
 <body>
 <main id="arena" aria-label="海贼大乱斗 3D 竞技场"></main>
@@ -73,6 +73,7 @@
   <div class="guide-head">
     <h2 id="guideTitle">全部按键</h2>
     <span id="guideState"></span>
+    <button id="studioGuide" hidden>🎬 保存奥义视频</button>
     <button id="guideClose" aria-label="关闭操作说明" autofocus>×</button>
   </div>
   <nav class="guide-nav" aria-label="操作说明">
@@ -122,10 +123,12 @@
 <p>站稳靠近后，按 <b>J J U</b> 接角色专属收尾，或按 <b>J U J</b> 回身横扫。跳起时尽早按 J J U 能把人砸回地面。原地按住 U，看到蓄满提示后松开破防。受到攻击或格挡反击会中断连招。</p>
 <p>把对手击飞撞向场地后墙，同一区域撞两次会震塌背后的房屋或塔楼。三级奥义命中可以直接震塌一座。建筑每回合复原，碎片不会扣血。</p>
 <h3>必杀与朝向</h3>
-<p><b>必杀命中后按等级演出约 0.5、1.5 或 3.5 秒，三级附带全屏特写</b>（期间战斗暂停，结束时对手多受伤并被打飞）：红帆在对手身边来回六连斩，最后一记红色十字斩；蓝潮跃上半空，带着盾牌砸下，地面冒出冰蓝光柱；铁拳原地打出拳雨，最后一记巨拳；火哨退到远处，炮弹从天而降，最后整片爆炸；灶火绕着对手边转边踢，最后升起火柱；云雀召来雷云，连劈数道闪电，最后一道巨雷。</p>
+<p><b>必杀命中后会播放演出：一级约 0.5 秒，二级约 1.5 秒，三级奥义约 5 秒</b>（期间战斗暂停，结束时对手多受伤并被打飞）。</p>
+<p><b>冲过去打的奥义</b>：红帆、蓝潮、铁拳、灶火。出手前地面画出箭头，人（蓝潮是盾牌，铁拳是拳头）沿箭头冲出约 9 个身位，碰到谁就打中谁。打空后约 0.7 秒不能动，容易被反击。<b>画圈的奥义</b>：火哨、云雀在约 11 个身位内的对手脚下画圈，片刻后落下。</p>
+<p><b>怎么躲奥义</b>：看到箭头就跳起或横向走开，也可以在对方冲出来的瞬间翻滚；看到圈就走出去，或在落下的瞬间翻滚。格挡挡不住。</p>
 <p><b>三级奥义命中还会破坏场地</b>：港口甲板、雪岛冰面被劈开一道水缝（掉进去算落水），沙漠地面塌出流沙坑；裂口横在出招方向上，不会开在出招者脚下，12 秒后复原。</p>
 <p><b>L</b> 一级消耗 1 格气，<b>Shift＋L</b> 二级消耗 2 格气，<b>R＋L</b> 终极奥义消耗 3 格气。</p>
-<p class="hint">Q 切换朝向辅助。必杀先蓄力，地面圈标示范围：离开范围、闪避或攻击打断。三级必杀破防，蓄力被打断仍消耗能量。</p>
+<p class="hint">Q 切换朝向辅助。必杀先蓄力，地面的圈或箭头标示范围：离开范围、闪避或攻击打断。三级必杀破防，蓄力被打断仍消耗能量。</p>
     </div>
   </div>
 </dialog>
@@ -141,8 +144,8 @@
   <div class="chart-buttons"><button id="legendBack" class="ghost">返回结算</button><a id="savePoster" download="grand-brawl-legend.png" hidden>保存 PNG</a></div>
 </dialog>
 <div id="tourScore" hidden></div>
-<dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><canvas id="replayScreen" width="480" height="270" aria-label="终结慢镜" hidden></canvas><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="replay" hidden>终结回放</button><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
+<dialog id="result"><div class="result-poster" id="resultPoster"><div class="poster-head"><span>WANTED</span><small id="resultSub">港湾争夺战</small></div><div class="result-frame" id="resultFrame"><img id="resultPortrait" alt=""><canvas id="replayScreen" width="480" height="270" aria-label="终结慢镜" hidden></canvas><em id="resultStamp" class="stamp"></em></div><h1 id="resultTitle"></h1><p class="result-bounty" id="resultBounty"></p><blockquote id="resultQuote"></blockquote><ol id="resultRank" hidden></ol><p id="resultScore"></p><div class="result-actions"><button id="replay" hidden>终结回放</button><button id="studioResult" hidden>🎬 保存奥义视频</button><button id="playAgain">再战一回合</button><button id="resultMenu" class="ghost">角色选择</button></div></div></dialog>
 <div id="netHold" role="status" hidden><strong id="netHoldTitle"></strong><span id="netHoldText"></span><button id="netHoldLeave">不等了，退出对局</button></div>
-<script type="module" src="arena.js?v=127"></script>
+<script type="module" src="arena.js?v=128"></script>
 </body>
 </html>

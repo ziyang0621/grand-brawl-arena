@@ -182,7 +182,7 @@ test('nearby containers can be lifted and thrown forward or upward',()=>{
   const c2=w.crates[1];p.x=c2.x;p.z=c2.z;grab(w,p);heavy(w,p);assert.equal(w.props.length,2);assert.ok(w.props[1].vy>=12);
 });
 test('three special levels spend matching energy and scale damage',()=>{
-  const w=createWorld();w.training=true;const [p,q]=w.fighters;p.energy=3;p.x=0;q.x=2;cast(w,p,3);assert.ok(p.energy<1);assert.equal(p.skillLevel,3);assert.equal(q.hp,58);assert.ok(w.events.some(e=>e.type==='skill'&&e.level===3));
+  const w=createWorld();w.training=true;const [p,q]=w.fighters;p.energy=3;p.x=0;q.x=2;cast(w,p,3);advance(w,(w.card?.T||0)+.2);assert.ok(p.energy<1);assert.equal(p.skillLevel,3);assert.equal(q.hp,58);assert.ok(w.events.some(e=>e.type==='skill'&&e.level===3));
 });
 test('container classes use separate loot pools',()=>{
   const pools={barrel:['bomb','sticky','poison','virus','slow'],crate:['meat','beer','bomb','sticky'],chest:['sword','assist','beer','meat']};for(const kind of Object.keys(pools)){const w=createWorld();w.training=true;const p=w.fighters[0],c=w.crates[0];c.kind=kind;p.x=c.x;p.z=c.z;cast(w,p);assert.ok(pools[kind].includes(w.events.find(e=>e.type==='break').item));}

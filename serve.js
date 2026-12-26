@@ -2,7 +2,8 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 const files=new Map([
   ['/arena-tour.js','arena-tour.js'],['/arena-chart.js','arena-chart.js'],
-  ['/arena-framing.js','arena-framing.js'],['/arena-cine.js','arena-cine.js'],['/arena-paint.js','arena-paint.js'],['/arena-strikes.js','arena-strikes.js'],
+  ['/arena-framing.js','arena-framing.js'],['/arena-cine.js','arena-cine.js'],['/arena-films.js','arena-films.js'],['/arena-film.js','arena-film.js'],['/arena-fx.js','arena-fx.js'],['/fx-demo.html','fx-demo.html'],
+  ['/arena-ult-sword.js','arena-ult-sword.js'],['/arena-ult-shield.js','arena-ult-shield.js'],['/arena-ult-fist.js','arena-ult-fist.js'],['/arena-ult-kick.js','arena-ult-kick.js'],['/arena-ult-gun.js','arena-ult-gun.js'],['/arena-ult-gun-kit.js','arena-ult-gun-kit.js'],['/arena-ult-storm.js','arena-ult-storm.js'],['/arena-paint.js','arena-paint.js'],['/arena-strikes.js','arena-strikes.js'],
   ['/full-sail.mp3','full-sail.mp3'],
   ['/','index.html'],['/index.html','index.html'],['/three-preview.html','three-preview.html'],
   ['/character-study.html','character-study.html'],
@@ -11,7 +12,7 @@ const files=new Map([
   ['/arena-tripo.js','arena-tripo.js'],['/arena-portrait.js','arena-portrait.js'],['/arena-arms.js','arena-arms.js'],
   ['/arena-feedback.js','arena-feedback.js'],['/arena-gait.js','arena-gait.js'],['/arena-down.js','arena-down.js'],['/arena-flinch.js','arena-flinch.js'],['/arena-throws.js','arena-throws.js'],
   ['/arena.js','arena.js'],['/arena-core.js','arena-core.js'],['/arena.css','arena.css'],
-  ['/arena-session.js','arena-session.js'],['/arena-touch.js','arena-touch.js'],['/arena-guards.js','arena-guards.js'],['/arena-crew.js','arena-crew.js'],['/arena-audio.js','arena-audio.js'],['/arena-glb.js','arena-glb.js'],['/glb-study.html','glb-study.html'],['/vendor/addons/GLTFLoader.js','vendor/addons/GLTFLoader.js'],['/vendor/addons/BufferGeometryUtils.js','vendor/addons/BufferGeometryUtils.js'],['/vendor/addons/SkeletonUtils.js','vendor/addons/SkeletonUtils.js'],['/models/swordsman.glb','models/swordsman.glb'],['/models/guardian.glb','models/guardian.glb'],['/models/brawler.glb','models/brawler.glb'],['/models/gunner.glb','models/gunner.glb'],['/models/cook.glb','models/cook.glb'],['/models/stormcaller.glb','models/stormcaller.glb'],['/arena-face.js','arena-face.js'],['/arena-pieces.js','arena-pieces.js'],
+  ['/arena-session.js','arena-session.js'],['/arena-tape.js','arena-tape.js'],['/arena-studio.js','arena-studio.js'],['/arena-touch.js','arena-touch.js'],['/arena-guards.js','arena-guards.js'],['/arena-crew.js','arena-crew.js'],['/arena-audio.js','arena-audio.js'],['/arena-glb.js','arena-glb.js'],['/glb-study.html','glb-study.html'],['/vendor/addons/GLTFLoader.js','vendor/addons/GLTFLoader.js'],['/vendor/addons/BufferGeometryUtils.js','vendor/addons/BufferGeometryUtils.js'],['/vendor/addons/SkeletonUtils.js','vendor/addons/SkeletonUtils.js'],['/models/swordsman.glb','models/swordsman.glb'],['/models/guardian.glb','models/guardian.glb'],['/models/brawler.glb','models/brawler.glb'],['/models/gunner.glb','models/gunner.glb'],['/models/cook.glb','models/cook.glb'],['/models/stormcaller.glb','models/stormcaller.glb'],['/arena-face.js','arena-face.js'],['/arena-pieces.js','arena-pieces.js'],
   ['/arena-clouds.js','arena-clouds.js'],['/arena-roster.js','arena-roster.js'],['/arena-gfx.js','arena-gfx.js'],
   ['/arena-models.js','arena-models.js'],['/arena-stage.js','arena-stage.js'],['/arena-monsters.js','arena-monsters.js'],
   ['/models/tripo-pirate.glb','models/tripo-pirate-animated.glb'],

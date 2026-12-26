@@ -67,6 +67,8 @@ The model test parses the exported GLB and checks four-way facing, hilt/wrist in
 
 After both GLBs are written, `tripo_throws.slim` drops tracks that only repeat the rest pose, then `glb_share.share` stores equal samples once. Keep that order, with `share` last. `soften_at` in `tripo_specs.py` smooths skin weights around edges that tear in the listed frames (guardian coat).
 
+**v128 ultimates.** `tripo_ults.py` is called by both exporters and hands over to one module per character: `tripo_ult_sword/shield/fist/kick/gun/storm.py`. Each rewrites the `ult` clip as a list of key poses (frame: hands, feet, lean, hip height). The film files `arena-ult-*.js` choose the frame for every moment and move the whole body themselves, so change both together. `frames` in the film file must match the length of the clip.
+
 ```sh
 blender -b --factory-startup --python tools/blender/animate_tripo_char.py -- brawler   # brawler | guardian | gunner | cook | stormcaller
 ```

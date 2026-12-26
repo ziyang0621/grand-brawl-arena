@@ -15,8 +15,8 @@ test('each special level warns before damage and spends energy only once',()=>{
     const {w,p,q}=duel();p.energy=3;skill(w,p,level);skill(w,p,level);
     assert.equal(p.energy,3-level);assert.equal(q.hp,100);
     assert.equal(w.events.filter(e=>e.type==='skillCharge').length,1);
-    advance(w,p.skillWindup-.05);assert.equal(q.hp,100);
-    advance(w,.1);assert.equal(q.hp,100-(12+level*10));
+    advance(w,(w.card?.T||0)+p.skillWindup-.05);assert.equal(q.hp,100);
+    advance(w,level===3?.2:.1);assert.equal(q.hp,100-(12+level*10));
     advance(w,.6);assert.equal(w.events.filter(e=>e.type==='skill').length,1);
   }
 });
@@ -55,7 +55,7 @@ test('charge timing and resolution survive the JSON snapshot used for multiplaye
 test('guard chips low-level specials but level three breaks it',()=>{
   for(const level of [1,3]){
     const {w,p,q}=duel();p.energy=3;w.remoteInput={guard:true};q.guardPrev=true;
-    skill(w,p,level);advance(w,.8);
+    skill(w,p,level);advance(w,(w.card?.T||0)+.8);
     assert.equal(q.hp,level===1?94:58);
     assert.equal(w.events.some(e=>e.type==='guardBreak'),level===3);
   }

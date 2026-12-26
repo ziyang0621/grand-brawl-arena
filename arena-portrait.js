@@ -95,7 +95,7 @@ function paint(ctx,id,e,gazeX,gazeY){
     soft(1,23,21,10,e.blush?'#ef3841ed':'#f5765748');
     if(e.blush)for(let j=-1;j<=1;j++)path('M'+(j*6)+' 25 l3 -6',null,'#c3393b',1.15);
     if(hurt)path('M15 -13 L-15 1 L15 13 L-20 3 L-20 -1Z',ink,ink,2);
-    else if(e.eyes==='closed')path('M-20 1 Q0 15 21 -5 Q1 8 -20 -3Z',ink,ink,1.4);
+    else if(e.eyes==='closed'||e.eyes==='wink'&&side===e.wink)path('M-20 1 Q0 15 21 -5 Q1 8 -20 -3Z',ink,ink,1.4);
     else{
       const slope=angry?10:sad?-6:({gunner:-3,guardian:8,cook:6,stormcaller:2}[id]??4);
       const lid='M-20 '+(-9+slope)+' Q1 '+(-23-slope*.3)+' 19 -12';
@@ -159,7 +159,7 @@ export function preparePortrait(g,body,shell,id){
   let last='';
   g.drawFace=(e,x=0,y=0)=>{
     const gx=Math.round(THREE.MathUtils.clamp(x,-1,1)*4)/4,gy=Math.round(THREE.MathUtils.clamp(y,-1,1)*3)/3;
-    const key=[e.eyes,e.brows,e.mouth,+!!e.blush,+!!e.tear,gx,gy].join('/');
+    const key=[e.eyes,e.wink,e.brows,e.mouth,+!!e.blush,+!!e.tear,gx,gy].join('/');
     if(last===key)return;
     last=key;paint(ctx,id,e,gx,gy);texture.needsUpdate=true;
   };

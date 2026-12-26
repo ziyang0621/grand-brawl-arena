@@ -207,7 +207,7 @@ test('intro and victory ceremony poses use valid clips and settle cleanly for Tr
     for(const t of [0,.3,.8,1.6]){
       const tw=ceremonyPose(id,'win',t,{tripo:true,hasUlt:true});
       const bw=ceremonyPose(id,'win',t,{tripo:false,hasUlt:false});
-      assert.ok(tripoClips.has(tw.clip)&&Number.isFinite(tw.frame)&&tw.frame>=0,`${id} tripo win @${t}`);
+      assert.ok((tripoClips.has(tw.clip)||id==='stormcaller'&&tw.clip==='ult_call')&&Number.isFinite(tw.frame)&&tw.frame>=0,`${id} tripo win @${t}`);
       assert.ok(blenderClips.has(bw.clip)&&Number.isFinite(bw.frame)&&bw.frame>=0,`${id} blender win @${t}`);
     }
   }

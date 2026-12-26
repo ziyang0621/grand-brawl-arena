@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from '../vendor/three.module.js';
 import {createWorld,floorUnder,EDGE} from '../arena-core.js';
-import {CINE_KINDS,FINAL,LANDED,SHOTS,cineK,cineU,cineHeld,cineClock,cinePlan,cineWarm,cineView,castAt,subjects,toScreen,cineBlocks,rayHits} from '../arena-cine.js';
+import {CINE_KINDS,FINAL,SHOTS,cineK,cineU,cineHeld,cineClock,cinePlan,cineWarm,cineView,castAt,subjects,toScreen,cineBlocks,rayHits} from '../arena-cine.js';
 
 const WHO={whirlwind:'swordsman',shieldQuake:'guardian',fistStorm:'brawler',barrage:'gunner',flameKick:'cook',thunder:'stormcaller'};
 const RANGE=kind=>kind==='barrage'||kind==='thunder'?4.8:2.6;
@@ -43,10 +43,11 @@ test('the guest clock runs on between snapshots and never backwards',()=>{
   assert.equal(cineClock(3.4,0,1/60,true),0);         // a new cinema starts over
 });
 
-test('every ultimate is cut into 4 to 7 shots with real cuts between them',()=>{
+const MOST={barrage:12,fistStorm:12,shieldQuake:9};   // the longer films of v128
+test('every ultimate is cut into 4 to 7 shots (the barrage, a second longer, into up to 12) with real cuts between them',()=>{
   for(const kind of CINE_KINDS)for(const dx of [-1,1]){
     const g=cinePlan(scene(kind,'port',0,4,dx),WIDE);
-    assert.ok(g.shots.length>=4&&g.shots.length<=7);assert.equal(g.shots.length,SHOTS[kind].length);
+    assert.ok(g.shots.length>=4&&g.shots.length<=(MOST[kind]||7));assert.equal(g.shots.length,SHOTS[kind].length);
     for(let i=1;i<g.shots.length;i++){
       const {u0}=g.shots[i];assert.ok(u0>g.shots[i-1].u0+.02,kind+' shot '+i+' is too short');
       const a=cineView(g,u0-1e-4),b=cineView(g,u0+1e-4);assert.equal(b.shot,a.shot+1);
@@ -72,7 +73,7 @@ test('the lens stays on the audience side, above the floor, and keeps the cast b
       for(const {shot,u0,u1} of g.shots)for(const f of shot.last?[.999]:[.02,.5,.98]){
         const v=cineView(g,u0+(u1-u0)*f);
         assert.ok(v.pos.y>.25&&v.pos.z>-10.7,name+' lens at '+JSON.stringify(v.pos));
-        assert.ok(Math.abs(Math.atan2(v.pos.x-v.look.x,v.pos.z-v.look.z))<1.2,name+' looks from behind the scenery');
+        assert.ok(kind==='shieldQuake'&&shot.side>90||Math.abs(Math.atan2(v.pos.x-v.look.x,v.pos.z-v.look.z))<(shot.free?shot.side*Math.PI/180+.03:1.2),name+' looks from behind the scenery');   // a `free` shot may go round the attack line, but never behind the houses (z, above)
         assert.ok([...Object.values(v.pos),...Object.values(v.look),v.fov,v.roll].every(Number.isFinite)&&v.fov>20&&v.fov<=72);
         for(const p of subjects(g,shot,v.k,f)){const q=toScreen(v,p,aspect);assert.ok(q.depth>.3&&Math.abs(q.x)<.95&&Math.abs(q.y)<.83,name+' shot '+v.shot+' loses the cast at '+q.x.toFixed(2)+','+q.y.toFixed(2));}
       }
@@ -102,7 +103,7 @@ test('the caster starts and ends where the simulation has him, and his path neve
     assert.ok(Math.hypot(g.S.x-p.x,g.S.z-p.z)<(kind==='flameKick'?1.2:.05),kind);   // the cook has to step in
     let prev=castAt(g,0);
     for(let k=.002;k<.92;k+=.002){const a=castAt(g,k),step=Math.hypot(a.x-prev.x,a.y-prev.y,a.z-prev.z);
-      if(!(kind==='shieldQuake'&&Math.abs(k-LANDED)<.003)&&!(kind==='whirlwind'&&k>.7))assert.ok(step<.6,kind+' jumps '+step.toFixed(2)+' at '+k.toFixed(3));   // those two change places on a cut
+      if(!(kind==='shieldQuake'&&g.shots.some(q=>Math.abs(k-cineK(kind,q.u0+1e-6))<.005))&&!(kind==='flameKick'&&SHOTS.flameKick.some(s=>s.k>k-.002&&s.k<=k+1e-9))&&!(kind==='whirlwind'&&k>.7))assert.ok(step<(kind==='flameKick'?1.2:.6),kind+' jumps '+step.toFixed(2)+' at '+k.toFixed(3));   // those three change places on a cut; the cook darts from side to side in the air, 1.2 units in 1/120 s at most (tests/ult-kick.test.js)
       assert.ok(Math.abs(a.x)<=EDGE.x&&a.z<=EDGE.zFront&&a.y>=0);prev=a;}
   }
   // from too far away he is brought into reach, on a floor and not inside a building
@@ -135,10 +136,9 @@ test('props taken into account: standing pieces, fallen pieces, crates and monst
 
 test('the page can load the shot list and uses it for the ultimate only',()=>{
   assert.match(readFileSync(new URL('../serve.js',import.meta.url),'utf8'),/\['\/arena-cine\.js','arena-cine\.js'\]/);
-  const src=readFileSync(new URL('../arena.js',import.meta.url),'utf8'),run=src.slice(src.indexOf('function runCinema'),src.indexOf('function stepBack'));
-  // every effect is guarded by a threshold of k that the curve is certain to pass
-  for(const m of run.matchAll(/once\('fin',([\d.]+)/g))assert.equal(+m[1],FINAL);
-  assert.equal([...run.matchAll(/once\('fin'/g)].length,6);
+  const src=readFileSync(new URL('../arena.js',import.meta.url),'utf8'),run=src.slice(src.indexOf('function runCinema'),src.indexOf('function stepBack')),serve=readFileSync(new URL('../serve.js',import.meta.url),'utf8');
+  assert.match(run,/film\.draw\(/);
+  for(const m of readFileSync(new URL('../arena-films.js',import.meta.url),'utf8').matchAll(/from '\.\/(arena-ult-[a-z]+\.js)'/g))assert.ok(serve.includes(`['/${m[1]}','${m[1]}']`),m[1]+' is not served');
 });
 
 test('a second victim in front of the lens leaves the set, one behind the action stays',()=>{
@@ -166,3 +166,27 @@ test('the last pull-back never passes through a cargo stack or a deck',()=>{
     for(const v of views(g,.002))for(const b of g.boxes)if(!b.rail&&!v.hide.has(b.prop))assert.ok(!(v.pos.x>b.x0&&v.pos.x<b.x1&&v.pos.y>b.y0&&v.pos.y<b.y1&&v.pos.z>b.z0&&v.pos.z<b.z1),stage+' '+x+','+z+' inside a solid in shot '+v.shot);
   }
 });
+
+test('each film stands on its own: nothing in it needs the planner, so the order of the imports does not matter',async()=>{
+  const {readdirSync}=await import('node:fs'),dir=new URL('../',import.meta.url),files=readdirSync(dir).filter(f=>/^arena-(ult-.*|film|fx)\.js$/.test(f));
+  assert.ok(files.length>=8);
+  for(const f of files)assert.doesNotMatch(readFileSync(new URL(f,dir),'utf8'),/from '\.\/arena-(cine|films)\.js'/,f);
+  assert.equal(CINE_KINDS.length,6);
+  const {FILMS}=await import('../arena-films.js');
+  for(const kind of CINE_KINDS){const f=FILMS[kind];
+    for(const part of ['caster','foe','draw','flight'])assert.equal(typeof f[part],'function',kind+' '+part);
+    assert.ok(f.glyphs.length&&f.beats.length&&f.beats.every((k,i)=>k<FINAL&&(!i||k>=f.beats[i-1])),kind);assert.equal(f.rhythm[0][0],0);assert.equal(f.rhythm[f.rhythm.length-1][0],1);}
+});
+
+test('the first blow of a film does not swallow the events that come with it',()=>{
+  const src=readFileSync(new URL('../arena.js',import.meta.url),'utf8'),loop=src.slice(src.indexOf('function events('),src.indexOf('function showResult'));
+  assert.ok(loop.length>2000);assert.match(loop,/comboHit\(e\);if\(world\.cinema\?\.level===3&&FILMS\[world\.cinema\.kind\]\)continue;/);
+});
+
+test('bystanders close to the action are off the set for the whole film, those who were hit stay',()=>{
+  for(const kind of CINE_KINDS){const w=scene(kind,'port',0,3,1,0,['cook','brawler']);w.cinema.targets=[1,2];
+    Object.assign(w.fighters[2],{x:1.5,z:3.5,y:0});Object.assign(w.fighters[3],{x:-1.5,z:1,y:0});
+    const g=cinePlan(w,WIDE);while(cineWarm(g));
+    for(let u=0;u<1;u+=.05)assert.ok(cineView(g,u).hide.has('fighter3'),kind+' '+u.toFixed(2));}
+});
+

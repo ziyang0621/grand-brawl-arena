@@ -1,6 +1,6 @@
 # 接手说明（给其他 AI / 开发者）
 
-## 从这里开始 · v127 · 2026-12-24
+## 从这里开始 · v128 · 2026-12-25
 
 **工作目录是 `~/grand-brawl-arena`。** 请留意 `~/Documents/New project 2` 下的同名副本。先在 Home 目录确认工作树和版本。
 
@@ -11,7 +11,7 @@ git log -1 --oneline
 node --test tests/full-practice.test.js
 ```
 
-v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。v125、v126 和 v127 在此之后完成，是否已提交以 git 为准。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
+v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。v125 至 v127 随后也已推送。v128 是否已提交以 git 为准。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
 
 ### 启动和复验
 
@@ -28,7 +28,33 @@ v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-contro
 
 [开发进度](PROGRESS.md) 汇总各版本。[操作说明](README.md) 供试玩和查键。[模型重建](tools/blender/README.md) 记录导出流程。[路线图](PS2_ROADMAP.md) 以 v114 为基线，判断功能是否完成时优先看当前代码和下方更新记录。
 
-## v115–127 更新记录（新到旧）
+## v115–128 更新记录（新到旧）
+
+### v128 六人全新奥义、奥义录像
+
+**三级奥义全部重做。** 前四人改成从远处冲过去打，后两人仍是地上画圈、对手可以跑出去。命中后播放 5 秒多的演出，打空后约 0.7 秒不能动。
+
+| 角色 | 奥义 | 玩法 | 演出 |
+| --- | --- | --- | --- |
+| 红帆 | 赤潮十字斩 | 冲 9 米 | 拔剑横斩穿过对手，折返从空中竖劈，背对对手收刀，十字炸开 |
+| 蓝潮 | 怒潮回旋盾 | 飞盾 | 飞盾来回弹射，人追上去接盾，砸地起浪 |
+| 铁拳 | 长臂冲天拳 | 长拳 | 手臂伸长连打，变大的拳头，最后升龙拳 |
+| 灶火 | 烈焰飞轮脚 | 旋身飞踢 | 火轮连踢上天，脚跟砸下，把人踢飞 |
+| 火哨 | 流星百炮阵 | 画圈 | 信号弹升空，舰队齐射，大炮收尾 |
+| 云雀 | 龙卷落天雷 | 画圈 | 龙卷卷起对手，连环雷击，落天雷 |
+
+- **流程**。`skill(w,p,3)` → `world.card`（0.8 秒大字卡）→ 蓄力（`pendingSkill`，冲刺类 0.55 秒，画圈类 0.8 秒）→ `p.ult` 冲刺 → 命中 → `world.cinema` 演出 → 结算。冲刺参数在 arena-core.js 的 `RUSH`，画圈类在 `CAST`。火哨和云雀的伤害、范围和蓄力时间没变。
+- **演出文件**。每人一个 `arena-ult-*.js`（sword、shield、fist、kick、gun、storm），导出内容的说明写在 [arena-film.js](arena-film.js) 开头。登记在 arena-films.js。旧的分镜和特效代码已删除。演出文件不能引用 arena-cine.js 或 arena-films.js，否则会循环引用，tests/cine.test.js 会拦住。
+- **特效工具箱**。[arena-fx.js](arena-fx.js) 提供笔触刀光、火焰、烟、速度线、整屏底色、书法大字等，用 `fx-demo.html` 单独预览。每个演出要用的大字写进自己的 `glyphs`，大字卡出现时提前画好，避免卡顿。
+- **奥义录像**。[arena-tape.js](arena-tape.js) 录下最近几次三级奥义的世界快照，[arena-studio.js](arena-studio.js) 用同一套渲染函数重放并生成视频。打中奥义后按 V，或点画面上的提示、结算页按钮、H 指南里的按钮。可选竖屏 1080×1920、横屏 1920×1080、方形 1080×1080，60 帧 MP4，约 9 秒、10–18 MB，带游戏音效。文件只保存到本机，由用户自己发布，画面和文件里没有玩家信息。
+- **给画面新增状态时**。重放时 arena.js 会把两帧之间记住的变量整套换成录像自己的（`trade`、`blank`）。以后新增这类变量，要同时加进去，否则录像会弄乱正在打的比赛。
+- **电脑**。普通和困难的电脑有时会攒到三格再放奥义（`CPU_LEVELS` 的 `ult`）。
+- **模型**。六人的 `ult` 片段全部重做，由 tools/blender/tripo_ult_*.py 写入，入口是 tripo_ults.py。
+- **出手距离**。冲刺类会自动转向 11 个身位以内的对手，并保证能碰到（`aimLane` 按距离加长，最多 1.2）。火哨、云雀三级锁定对手的距离由 10 改为 11，一、二级不变。
+- **联机**。一方开着录像室时，再战会等视频做完才开局，录像室里会显示「朋友已准备再战」。房主从选人页直接开新局时不等，访客会看到提示，那段录像打完再生成。断线等待的时间不会录进视频。
+- **验证**。全部 618 项测试通过。两轮独立审查共提出 43 个问题，证实 41 个，全部修好。两个窗口真实联机的 13 项检查通过，录像室里等再战、演出中途断线也试过。电脑对电脑打 240 局，胜率约为红帆 49%、蓝潮 42%、铁拳 31%、火哨 68%、灶火 46%、云雀 64%，用出三级约 250 次，命中约 100 次。
+- **已知情况**。火哨舰队齐射有零点几秒每帧约 25–35 毫秒，手机上可能更明显。云雀袖子的贴图有一小块橙色。灶火（金发、黑西装、火焰踢）和一部知名漫画的厨师比较像，公开发布前要考虑。
+- **没有测过**。真实手机、Safari 和 Firefox 上生成视频，两台真实设备联机，用耳朵听混音。
 
 ### v127 跑步、受击方向、奥义镜头、抓取投掷
 
@@ -167,7 +193,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ```
 
 - `serve.js` 只公开白名单文件：**新增 `.js` 模块必须加进白名单**，否则 404。它还把 `/models/tripo-pirate.glb` 映射到 `models/tripo-pirate-animated.glb`。
-- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=127` 和 `arena.css?v=48`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
+- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=128` 和 `arena.css?v=49`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
 - URL 加 `?debug` 会暴露 `window.__brawl`（`world`、`models`、`camera`、`renderer`、`selection`、`startMatch()`、`run(秒,fps,是否渲染)`）。
 - 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。静态截图可核对构图和姿态，连续步态、镜头舒适度与输入延迟需要实机试玩。
 
@@ -187,10 +213,13 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 | `arena-session.js` / `arena-touch.js` | 房间与输入辅助逻辑、手柄映射、触屏输入 |
 | `arena-feedback.js` / `arena-strikes.js` / `arena-framing.js` | 命中和步态反馈、攻击轨迹、取景 |
 | `arena-gait.js` / `arena-flinch.js` / `arena-down.js` / `arena-throws.js` | 选择并推进动作片段：跑停、受击方向、击倒、抓取投掷。`arena-throws.js` 的位置和时间也供模拟使用 |
-| `arena-cine.js` | 三级奥义的镜头表、机位选择和遮挡处理 |
+| `arena-cine.js` | 三级奥义的节奏、机位选择和遮挡处理 |
+| `arena-ult-*.js` / `arena-films.js` / `arena-film.js` | 六人的奥义演出（镜头、站位、特效），登记表，演员摆位和接口说明 |
+| `arena-fx.js` / `fx-demo.html` | 演出用的特效工具箱和预览页 |
+| `arena-tape.js` / `arena-studio.js` | 奥义录像：录制、重放、生成视频 |
 | `arena-tour.js` / `arena-chart.js` | 悬赏关卡、存档、航线图和悬赏令 |
 | `arena-audio.js` / `tools/render-tide.mjs` | 游戏内音效和配乐播放、战斗曲生成 |
-| `tools/blender/` | 角色烘焙脚本。`animate_tripo_char.py`（五个角色）、`animate_tripo_pirate.py`（红帆）、`tripo_specs.py`（每个角色的参数）、`tripo_combat.py` / `tripo_down.py` / `tripo_gait.py` / `tripo_flinch.py` / `tripo_throws.py`（两个导出脚本共用的动作）、`tripo_sway.py`（头发/衣摆权重）、`animate_tripo_crowd.py`（观众） |
+| `tools/blender/` | 角色烘焙脚本。`animate_tripo_char.py`（五个角色）、`animate_tripo_pirate.py`（红帆）、`tripo_specs.py`（每个角色的参数）、`tripo_combat.py` / `tripo_down.py` / `tripo_gait.py` / `tripo_flinch.py` / `tripo_throws.py` / `tripo_ults.py`（两个导出脚本共用的动作）、`tripo_sway.py`（头发/衣摆权重）、`animate_tripo_crowd.py`（观众） |
 | `tests/` | Node 原生测试，覆盖模拟、输入、快照、关卡、模型和表现逻辑 |
 
 ## 4. v114 及之前的实现细节（历史记录）

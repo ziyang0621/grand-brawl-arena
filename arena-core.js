@@ -60,7 +60,7 @@ function deflect(w,p,x,z){
 }
 export function manualRush(w,p){
   if(p.rushUsed||p.energy<1||!p.grounded||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||
-    p.carrying||p.spicyTime||p.attackTime||p.knocked||p.skillTime||w.cinema||
+    p.carrying||p.spicyTime||p.attackTime||p.knocked||p.skillTime||w.cinema||w.card||
     w.ended||w.roundOver||w.intro||w.clash||p.hp<=0||p.respawnTimer)return;
   p.energy--;p.stun=p.dodgeTime=p.hurtTime=0;p.invuln=Math.max(p.invuln,.28);p.parryWindow=0;
   emit(w,'energy',{id:p.id,energy:p.energy,max:p.energyMax});
@@ -102,7 +102,7 @@ export function prepareFullPractice(w){
   const [p,q]=w.fighters;
   Object.assign(p,{x:-1.65,z:1,fx:1,fz:0,item:'assist',energy:p.energyMax});
   Object.assign(q,{x:1.65,z:1,fx:-1,fz:0});
-  w.pickups=[{type:'spicyMeat',x:-5.4,z:1,y:0,life:3600},{type:'springBoots',x:-1.65,z:5.7,y:0,life:3600}];
+  w.pickups=[{type:'spicyMeat',x:-5.4,z:3.6,y:0,life:3600},{type:'springBoots',x:-1.65,z:5.7,y:0,life:3600}];
   w.crates=[{id:0,kind:'mimicChest',x:6,z:2.7,y:0,hp:1,heldBy:null,falling:false}];
 }
 function emit(w,type,data){if(type==='hit'&&w.record)trackHit(w,data);w.events.push({type,...data});}
@@ -537,7 +537,7 @@ function updateCommands(w,p,dt){
 }
 
 function beginAttack(w,p,type){
-  if(w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.blocking||p.throwing||p.attackCD>0||p.skillTime>0)return;
+  if(w.clash||w.cinema||w.card||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.blocking||p.throwing||p.attackCD>0||p.skillTime>0)return;
   clearRoute(p);p.tech=null;p.tauntTime=0;
   assistAim(w,p,type==='shot'?9:4.2);
   const actual=!p.grounded&&type==='heavy'?'slam':!p.grounded&&['light','rush','shot'].includes(type)?'air':type;const chained=p.comboWindow>0&&p.attackType==='air';p.attackType=actual;p.combo=actual==='light'?(p.comboWindow>0?(p.combo+1)%3:0):0;p.airCombo=actual==='air'?(chained?Math.min(2,(p.airCombo||0)+1):0):0;p.comboWindow=actual==='light'?.9:actual==='air'?.55:0;
@@ -585,7 +585,7 @@ function dropHeld(w,p){
     emit(w,'dropHeld',{id:p.id,x:held.x,y:held.y,z:held.z});}
   p.carrying=null;
 }
-function unableToAct(w,p){return p.spicyTime>0||Boolean(p.throwing)||w.clash||w.cinema||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.respawnTimer>0||p.knocked>0||p.stun>0||p.skillTime>0;}
+function unableToAct(w,p){return p.spicyTime>0||Boolean(p.throwing)||w.clash||w.cinema||w.card||w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.respawnTimer>0||p.knocked>0||p.stun>0||p.skillTime>0;}
 // The button starts a short throw the holder is committed to: he stands still, the victim is carried along the character's own path (arena-throws.js)
 // and flies at `release`. From here on he cannot break free; only a blow to one of the two (or a fall) ends it early.
 function throwGrabbed(w,p,high=false){
@@ -612,10 +612,10 @@ function placeHeld(w,holder,p){
 function struggle(w,p){if(p.grabbedBy===null)return false;const holder=w.fighters.find(f=>f.id===p.grabbedBy);if(holder?.throwing)return true;p.grabEscape=(p.grabEscape||0)+1;if(p.grabEscape>=3)releaseGrab(w,holder,p,false,true);return true;}
 export function attack(w,p,input={}){
   if(w.clash){pressClash(w,p);return;}
-  if(p.spicyTime||w.cinema||counter(w,p,false))return;
+  if(p.spicyTime||w.cinema||w.card||counter(w,p,false))return;
   if(p.grabbedBy!==null){struggle(w,p);return;}if(p.grabbedTarget!==null){throwGrabbed(w,p,false);return;}if(p.carrying){throwCarried(w,p,false);return;}if(p.comboWindow>0&&['light','dash','air'].includes(p.attackType)){p.comboQueued=true;p.comboInput={...input};return;}const moving=Math.hypot(input.x||0,input.z||0)>.5;beginAttack(w,p,p.grounded&&moving?characterOf(p).moveAttack:'light');}
 export function heavy(w,p,input={}){
-  if(p.spicyTime||w.clash||w.cinema||counter(w,p,true))return;
+  if(p.spicyTime||w.clash||w.cinema||w.card||counter(w,p,true))return;
   if(p.rushTime>0&&p.attackType==='light'&&p.attackConnected&&p.attackTime>0){
     p.attackCD=0;p.comboQueued=false;
   }
@@ -678,15 +678,15 @@ function skillSpec(w,p,level){
   if(kind==='thunder')return {radius:2.3+l*.45,damage:11+l*7,force:8+l*2,height:4,targeted:true};
   return {radius:3.4+l*.8,damage:22+l*10,force:10+l*2,height:2.5};
 }
-function skillCenter(w,p,spec){
+function skillCenter(w,p,spec,far=10){
   if(spec.ahead)return {cx:p.x+p.fx*spec.ahead,cz:p.z+p.fz*spec.ahead};
-  if(spec.targeted){const B=stageBounds(w),q=nearestFoe(w,p);return q&&distance(p,q)<10?{cx:q.x,cz:q.z}:{cx:clamp(p.x+p.fx*4,-B.x+.5,B.x-.5),cz:clamp(p.z+p.fz*4,-B.z+.5,B.z-.5)};}
+  if(spec.targeted){const B=stageBounds(w),q=nearestFoe(w,p);return q&&distance(p,q)<far?{cx:q.x,cz:q.z}:{cx:clamp(p.x+p.fx*4,-B.x+.5,B.x-.5),cz:clamp(p.z+p.fz*4,-B.z+.5,B.z-.5)};}
   return {cx:p.x,cz:p.z};
 }
 // Level one becomes a paired finisher when both allies are ready.
 // Only the human can spend a human teammate's energy.
 export function duoPartner(w,p){
-  if(!w.teamMode||w.ended||w.intro||w.roundOver||w.cinema||w.clash)return null;
+  if(!w.teamMode||w.ended||w.intro||w.roundOver||w.cinema||w.card||w.clash)return null;
   const ready=f=>f.hp>0&&f.energy>=2&&f.grounded&&!f.knocked&&!f.stun&&!f.spicyTime&&
     !f.skillCD&&!f.skillTime&&!f.attackTime&&!f.carrying&&!f.mantle&&!f.dodgeTime&&
     f.grabbedTarget===null&&f.grabbedBy===null;
@@ -709,35 +709,46 @@ export function skill(w,p,requestedLevel=1){
   if(p.spicyTime||p.skillTime>0)return;
   const ally=requestedLevel===1?duoPartner(w,p):null;
   if(ally&&(p.id===0||ally.id!==0))return chargePair(w,p,ally);
-  if(w.clash||w.cinema)return;
+  if(w.clash||w.cinema||w.card)return;
   const level=clamp(Math.floor(requestedLevel)||1,1,3);if(w.ended||w.intro>0||w.roundOver>0||p.hp<=0||p.knocked>0||p.stun>0||p.throwing||p.grabbedBy!==null||p.grabbedTarget!==null||p.carrying||p.skillCD>0||p.energy<level)return;
-  assistAim(w,p,6);
+  const kind=characterOf(p).skill,spec=skillSpec(w,p,level),rush=level===3?RUSH[kind]:null;
+  assistAim(w,p,rush?rush.len+2:6);
   const rushCancel=p.rushTime>0&&p.attackConnected&&p.attackType==='light'&&p.attackTime>0;
-  const kind=characterOf(p).skill,spec=skillSpec(w,p,level),windup=(spec.targeted?.35:.25)+level*.15-(rushCancel?.12:0);
-  p.pendingSkill={level,radius:spec.radius,damage:spec.damage,force:spec.force,height:spec.height,kind,windup,...skillCenter(w,p,spec)};
+  const windup=(rush?.55:(spec.targeted?.35:.25)+level*.15)-(rushCancel?.12:0);
+  p.pendingSkill={level,radius:spec.radius,damage:spec.damage,force:spec.force,height:spec.height,kind,windup,...(rush?{rush:true,radius:rush.width,height:rush.height,len:rush.len}:skillCenter(w,p,spec,level===3?11:10))};
+  if(rush)aimLane(w,p);
   p.energy-=level;p.skillLevel=level;p.skillCD=(kind==='shieldQuake'?1.45:1.1)+level*.25;
   p.skillWindup=windup;p.skillTime=windup+.4;p.invuln=0;p.dodgeTime=0;p.vx=0;p.vz=0;
   p.attackTime=0;p.comboWindow=0;p.comboQueued=false;p.jumpBuffer=0;p.blocking=false;p.parryWindow=0;
   emit(w,'energy',{id:p.id,energy:p.energy,max:p.energyMax});
   emit(w,'skillCharge',{id:p.id,char:p.char,x:p.x,y:p.y+.1,z:p.z,...p.pendingSkill});
+  // Level 3 stops the world for its splash card, before the wind-up: everybody sees it coming, and nothing interrupts the blow itself.
+  if(level===3&&!w.autoplay)w.card={id:p.id,char:p.char,kind,foe:nearestFoe(w,p)?.char||null,t:0,T:CARD_TIME};
 }
 function cancelSkill(w,p){
+  if(p.ult){p.ult=null;p.skillTime=0;}
   if(!p.pendingSkill)return;
   if(p.pendingSkill.kind==='duo')w.fighters[p.pendingSkill.mate].skillTime=0;
   p.pendingSkill=null;p.skillWindup=0;p.skillTime=0;
   emit(w,'skillCancel',{id:p.id,x:p.x,y:p.y+1,z:p.z});
 }
 // Cinematic length per special level (s). The world is frozen meanwhile; at the end every target takes a little extra and is launched.
-export const CINEMA_SPLASH=.75;   // the full-screen splash card that opens a level-3 cinematic (render side); the choreography uses the rest
-export const CINEMA_TIME=[0,.5,1.5,3.5];
+export const CARD_TIME=.8;   // the full-screen splash card of a level-3 special
+export const CINEMA_TIME=[0,.5,1.5,2.75];
+export const filmTime=(kind,level)=>level===3&&(RUSH[kind]||CAST[kind])?.film||CINEMA_TIME[level];
 function stepCinema(w,dt){
-  const c=w.cinema;c.t+=dt;if(c.t<c.T)return;
+  const c=w.cinema,e=c.end;c.t+=dt;
+  if(e?.wall&&c.wallT===undefined&&c.t>=RUSH[c.kind].wallAt*c.T){c.wallT=c.t;wallDamage(w,e.x,2);}   // the body goes through the houses while the film still runs
+  if(c.t<c.T)return;
   w.cinema=null;w.hitStop=0;
+  // The world clock stood still meanwhile; date the collapse back, or it would play a second time.
+  if(c.wallT!==undefined)for(const wall of w.walls)if(wall.brokenAt===w.tick)wall.brokenAt-=Math.round((c.T-c.wallT)/STEP);
   const p=w.fighters.find(f=>f.id===c.id);
-  for(const id of c.targets){const q=w.fighters.find(f=>f.id===id);if(!q||q.hp<=0)continue;
+  for(const id of c.targets){const q=w.fighters.find(f=>f.id===id);if(!q)continue;   // the dead as well: his last flight begins where the film left him
     q.hp=Math.max(0,q.hp-c.level*3);   // the special's own knockback (set when it hit) plays out after the cinematic
-    q.vy=Math.max(q.vy,6);q.grounded=false;q.support=null;q.knocked=Math.max(q.knocked,.9);q.invuln=Math.max(q.invuln,.4);}
-  if(c.level===3)breakStage(w,c,p);
+    if(e&&id===c.targets[0]){q.x=e.x;q.y=e.y;q.z=e.z;q.vx=e.vx;q.vy=e.vy;q.vz=e.vz;}else q.vy=Math.max(q.vy,6);   // he goes on from where the film left him
+    q.grounded=false;q.support=null;q.knocked=Math.max(q.knocked,.9);q.invuln=Math.max(q.invuln,.4);}
+  if(c.level===3&&!e?.wall)breakStage(w,c,p);
   emit(w,'cinemaEnd',{id:c.id,kind:c.kind,level:c.level,x:c.tx,y:c.ty+1,z:c.tz});
 }
 // A level-3 ultimate that connects also breaks the stage where it landed: the port deck and the snow island's ice split open (a water hole),
@@ -775,7 +786,108 @@ function breakStage(w,c,p){
   for(const pc of w.pieces)if(pc.state==='standing'&&distance(pc,zone)<3.2+pc.r)hurtPiece(w,pc,60,{owner:c.id,x:ax,z:az});
   emit(w,'stageBreak',{kind:zone.kind,x,z,w:hw*2,d:hd*2,alongX,id});
 }
+// ---- Level-3 rushes: four of the six ultimates cross the stage first. He dashes or flies himself, or his shield or fist does (`thrown`); whoever it
+// touches starts the film, so a roll, a jump or a sidestep beats it, and a miss leaves him open. p.ult is plain state: guests draw it as they receive it.
+// speed, len: how fast and how far; width, height: how close the target must be to the line; hand: how high the thrown thing flies; film: seconds;
+// stand: where he is when the film ends, measured from the target (negative: past him); wallAt: when in the film the target hits the houses. ----
+export const RUSH={
+  whirlwind:{speed:30,len:9,width:1.15,height:1.7,stand:-3,film:5},
+  shieldQuake:{speed:26,len:9.5,width:1.05,height:1.6,stand:2.8,film:5,thrown:true,hand:1.35},
+  fistStorm:{speed:32,len:9,width:1,height:1.6,stand:2.7,film:5.4,thrown:true,hand:1.45},
+  flameKick:{speed:22,len:9,width:1.25,height:1.8,stand:2.4,film:5,lift:.9,wallAt:3.46/5}
+};
+// The two that strike from where they stand, at a marked spot; near, far: how close to and how far from the target the film can have the caster.
+export const CAST={barrage:{film:5.6,near:4.2,far:5.8},thunder:{film:5.4,near:4.2,far:5.4}};
+export const RUSH_LOCK=.15,RUSH_MISS=.7;
+// He follows the nearest enemy with his eyes until just before he goes; from then on the line stands.
+function aimLane(w,p){
+  const s=p.pendingSkill,len=RUSH[s.kind].len,q=p.aimAssist===false?null:nearestFoe(w,p,2.8),d=q?distance(p,q):99,near=d<len+2;
+  if(near&&d>.05)faceTarget(p,q);
+  Object.assign(s,{len:near?clamp(d,len,len+1.2):len,dx:p.fx,dz:p.fz,dy:near&&q.grounded?q.y-p.y:0});   // whoever he turns to is within reach: no sliding to a stop with the blade in a foe it `missed`
+}
+// Is he on the line of this rush, or about to be?
+export function onLane(p,f,s,extra=0){
+  const x=p.x-f.x,z=p.z-f.z,along=x*s.dx+z*s.dz;
+  return along>-1&&along<(s.len||RUSH[s.kind].len)+1&&Math.abs(x*s.dz-z*s.dx)<RUSH[s.kind].width+extra;
+}
+const rushHeight=u=>{const k=clamp(u.s/(u.len*.5),0,1);return u.y0+u.dy*k*k*(3-2*k);};   // up onto a deck early enough to clear its edge
+export function rushHead(u){const y=rushHeight(u)+(RUSH[u.kind].hand||1);return {x:u.x0+u.dx*u.s,y,z:u.z0+u.dz*u.s};}
+function launchRush(w,p){
+  const s=p.pendingSkill,R=RUSH[s.kind];
+  p.pendingSkill=null;p.skillWindup=0;p.fx=s.dx;p.fz=s.dz;
+  p.ult={kind:s.kind,phase:'go',s:0,len:s.len,t:0,x0:p.x,y0:p.y,z0:p.z,dx:s.dx,dz:s.dz,dy:s.dy,damage:s.damage,force:s.force};
+  p.skillTime=s.len/R.speed+RUSH_MISS;
+  if(!R.thrown){p.vx=s.dx*R.speed;p.vz=s.dz*R.speed;}
+  emit(w,'ultGo',{id:p.id,char:p.char,kind:s.kind,x:p.x,y:p.y+1,z:p.z,dx:s.dx,dz:s.dz});
+}
+// Free floor for the caster after the film: near the wanted distance, not in a hole, a mast or the side of a deck.
+function standSpot(w,p,q,u,y,stand=RUSH[u.kind].stand){
+  const r=Math.abs(stand),past=stand<0?0:Math.PI,a0=Math.atan2(u.dx,u.dz)+past,B=stageBounds(w),stage=dynStage(w);
+  for(const turn of [0,.35,-.35,.7,-.7,1.1,-1.1,1.6,-1.6,2.2,-2.2,Math.PI])for(const d of [r,r*.8]){
+    const x=q.x+Math.sin(a0+turn)*d,z=q.z+Math.cos(a0+turn)*d;
+    if(Math.abs(x)>B.x-.5||Math.abs(z)>B.z-.5||y<.05&&['water','quicksand'].includes(zoneAt(stage,x,z)?.kind))continue;
+    if(Math.abs(floorUnder(w.stage,x,z,y)-y)>.3||stage.platforms.some(k=>supported(x,z,k,.3)&&k.top>y+.4))continue;
+    if(w.pieces.some(k=>k.state==='standing'&&distance(k,{x,z})<k.r+.6))continue;
+    return {x,y,z};
+  }
+  return {x:p.x,y:p.y,z:p.z};
+}
+// Where the film leaves the target, and how he flies on from there.
+function filmEnd(w,q,u,S,y){
+  const d=Math.max(.01,distance(S,q)),ax=(q.x-S.x)/d,az=(q.z-S.z)/d;
+  if(u.kind==='fistStorm'){const B=stageBounds(w);return {x:clamp(q.x+u.dx*1.8,-B.x+.6,B.x-.6),y:y+6.5,z:clamp(q.z+u.dz*1.8,-B.z+.6,B.z-.6),vx:u.dx*2,vy:0,vz:u.dz*2};}      // up in the sky, a little behind the spot he left
+  if(u.kind==='shieldQuake'){const B=stageBounds(w);return {x:clamp(q.x+u.dx*1.4,-B.x+.6,B.x-.6),y:y+2.4,z:clamp(q.z+u.dz*1.4,-B.z+.6,B.z-.6),vx:u.dx*4.5,vy:-1,vz:u.dz*4.5};}   // over the crest of the geyser, on the way down
+  if(u.kind==='flameKick'){
+    // rather not into a house that a high deck hides from the audience (the pyramid of the desert)
+    const unseen=h=>stageOf(w.stage).platforms.some(k=>k.top>1.5&&Math.abs(h.x-k.x)<k.w/2&&k.z-k.d/2>EDGE.zBack+1.5);
+    const houses=[...w.walls].sort((a,b)=>unseen(a)-unseen(b)||(b.hp>0)-(a.hp>0)||Math.abs(a.x-q.x)-Math.abs(b.x-q.x))[0];
+    if(houses)return {wall:true,x:houses.x,y:Math.max(0,floorUnder(w.stage,houses.x,EDGE.zBack+1,9))+1.5,z:EDGE.zBack+.9,vx:0,vy:2,vz:3};        // across the stage, into the houses
+    const B=stageBounds(w);return {x:clamp(q.x+u.dx*2,-B.x+.6,B.x-.6),y:y+1.2,z:clamp(q.z+u.dz*2,-B.z+.6,B.z-.6),vx:u.dx*17,vy:6,vz:u.dz*17};
+  }
+  if(u.kind==='thunder')return {x:q.x,y:y+4.5,z:q.z,vx:ax*2,vy:0,vz:az*2};            // out of the storm
+  if(u.kind==='barrage'){const B=stageBounds(w);return {x:clamp(q.x+ax*2,-B.x+.6,B.x-.6),y:y+4.2,z:clamp(q.z+az*2,-B.z+.6,B.z-.6),vx:ax*8.8,vy:-3,vz:az*8.8};}   // high up behind the smoke
+  if(u.kind==='whirlwind'){const B=stageBounds(w);return {x:clamp(q.x+ax*1.5,-B.x+.5,B.x-.5),y:y+1.9,z:clamp(q.z+az*1.5,-B.z+.5,B.z-.5),vx:ax*9,vy:5,vz:az*9};}   // thrown back by the burst, already in the air
+  const [v,vy]=[5,9];
+  return {x:q.x,y:y+.2,z:q.z,vx:ax*v,vy,vz:az*v};
+}
+function rushContact(w,p,q,y){
+  const u=p.ult,{kind,damage,force}=u,landed=[];
+  for(const f of [q,...w.fighters.filter(f=>f!==q&&f!==p&&f.hp>0&&distance(f,q)<2.3&&Math.abs(f.y-q.y)<1.8)])
+    if(hit(w,{owner:p.id,x:f.x-u.dx,z:f.z-u.dz,fx:u.dx,fz:u.dz},f,damage,force,{guardBreak:true,kind}))landed.push(f);
+    else if(f===q)return false;                                                         // rolled through it: the rush goes on
+  p.ult=null;p.skillTime=.4;p.invuln=.3;p.vx=p.vz=p.vy=0;
+  w.hitStop=Math.max(w.hitStop,.12);
+  emit(w,'skill',{id:p.id,char:p.char,x:q.x,y:q.y+.7,z:q.z,casterX:p.x,casterZ:p.z,level:3,radius:2.3,kind,rush:true});
+  if(!w.autoplay){
+    const under=floorUnder(w.stage,q.x,q.z,q.y),ty=under<0?Math.max(0,q.y):under,S=standSpot(w,p,q,u,ty);
+    w.cinema={id:p.id,char:p.char,kind,level:3,targets:landed.map(f=>f.id),t:0,T:filmTime(kind,3),x:S.x,z:S.z,tx:q.x,ty,tz:q.z,ox:u.x0,oy:u.y0,oz:u.z0,hx:p.x,hy:p.y,hz:p.z,dx:u.dx,dz:u.dz,end:filmEnd(w,q,u,S,ty)};
+    Object.assign(p,{x:S.x,y:S.y,z:S.z,grounded:true,support:S.y>.05?p.support:'ground'});faceTarget(p,q);
+    emit(w,'cinemaStart',{id:p.id,char:p.char,kind,level:3,x:q.x,y:q.y+1,z:q.z});
+  }
+  return true;
+}
+function stepRush(w,p,dt){
+  const u=p.ult,R=RUSH[u.kind];u.t+=dt;
+  if(u.phase==='miss'){if((u.m-=dt)<=0||p.skillTime<=0){p.ult=null;p.skillTime=0;}return;}
+  p.invuln=Math.max(p.invuln,dt*3);                                                      // nothing small stops him on the way
+  u.s=Math.min(u.len,u.s+R.speed*dt);
+  const y=rushHeight(u);
+  if(!R.thrown){
+    p.vx=u.dx*R.speed;p.vz=u.dz*R.speed;p.vy=0;p.sprung=false;
+    p.y=Math.max(y+(R.lift||0)*Math.sin(Math.PI*Math.min(1,u.s/u.len*1.15+.08)),floorUnder(w.stage,p.x,p.z,p.y),.06);p.grounded=false;p.support=null;   // just off the floor: he crosses holes and quicksand
+  }
+  const at=R.thrown?rushHead(u):p,along=f=>(f.x-u.x0)*u.dx+(f.z-u.z0)*u.dz,here=R.thrown?u.s:along(p);
+  for(const c of w.crates)if(c.hp>0&&c.heldBy===null&&!c.falling&&distance(at,c)<1.3&&Math.abs(y-c.y)<1.9)breakCrate(w,c,2);
+  for(const k of w.pieces)if(k.state==='standing'&&distance(at,k)<k.r+1.1&&y<k.h)hurtPiece(w,k,60,{owner:p.id,x:u.x0,z:u.z0});
+  const near=w.fighters.filter(f=>f!==p&&f.team!==p.team&&f.hp>0&&f.respawnTimer<=0&&Math.abs(here-along(f))<1.2&&Math.abs((f.x-u.x0)*u.dz-(f.z-u.z0)*u.dx)<R.width&&Math.abs(f.y-y)<R.height).sort((a,b)=>along(a)-along(b));
+  for(const q of near)if(rushContact(w,p,q,y))return;
+  if(u.s>=u.len){
+    u.phase='miss';u.m=RUSH_MISS;p.skillTime=RUSH_MISS;p.vx*=.12;p.vz*=.12;
+    emit(w,'ultMiss',{id:p.id,char:p.char,kind:u.kind,x:at.x,y:p.y+.2,z:at.z});
+  }
+}
 function releaseSkill(w,p){
+  if(p.pendingSkill.rush)return launchRush(w,p);
   const {level,radius,damage,force,kind,height,mate}=p.pendingSkill,self=kind==='whirlwind'||kind==='shieldQuake';
   const center=self?{x:p.x,z:p.z}:{x:p.pendingSkill.cx,z:p.pendingSkill.cz},from=self?p:{...center,owner:p.id,fx:p.fx,fz:p.fz};
   p.pendingSkill=null;p.skillWindup=0;p.skillTime=.4;p.invuln=.18;
@@ -785,8 +897,14 @@ function releaseSkill(w,p){
   for(const q of w.fighters)if(q!==p&&distance(center,q)<radius&&Math.abs(p.y-q.y)<height){const blocked=q.blocking;const ok=hit(w,from,q,damage,force,{guardBreak:level===3,kind});if(ok&&(!blocked||level===3))landed.push(q);if(ok&&kind==='thunder'&&(!blocked||level===3)){q.slowTime=Math.max(q.slowTime,2.2);emit(w,'slow',{id:q.id,x:q.x,y:q.y+1,z:q.z});}}
   // A special that connects plays its own short cinematic (see stepCinema / arena.js runCinema). CPU-only simulations skip it.
   if(landed.length&&!w.autoplay){
-    const T=CINEMA_TIME[level],t0=landed[0];
+    const T=filmTime(kind,level),t0=landed[0];
     w.cinema={id:p.id,char:p.char,kind,level,mate,targets:landed.map(q=>q.id),t:0,T,x:p.x,z:p.z,tx:t0.x,ty:t0.y,tz:t0.z};
+    if(level===3&&CAST[kind]){   // the same bookkeeping as for a rush: solid ground under both, a line between them, and a place where the target comes down
+      const c=w.cinema,d=distance(p,t0),u={kind,dx:d>.05?(t0.x-p.x)/d:p.fx,dz:d>.05?(t0.z-p.z)/d:p.fz},under=floorUnder(w.stage,t0.x,t0.z,t0.y),ty=under<0?Math.max(0,t0.y):under,{near,far}=CAST[kind];
+      Object.assign(c,{ty,ox:p.x,oy:p.y,oz:p.z,hx:p.x,hy:p.y,hz:p.z,dx:u.dx,dz:u.dz});
+      if(d<near||d>far){const S=standSpot(w,p,t0,u,ty,clamp(d,near,far));Object.assign(p,{x:S.x,y:S.y,z:S.z});c.x=S.x;c.z=S.z;}
+      p.vx=p.vz=0;faceTarget(p,t0);c.end=filmEnd(w,t0,u,p,ty);
+    }
     emit(w,'cinemaStart',{id:p.id,char:p.char,kind,level,x:t0.x,y:t0.y+1,z:t0.z});
   }
   for(const c of w.crates)if(c.hp>0&&distance(center,c)<radius&&Math.abs(p.y-c.y)<2.5)breakCrate(w,c,2);
@@ -908,9 +1026,9 @@ const isKiter=p=>{const h=characterOf(p).heavy;return Boolean(h?.melee===false&&
 // punish: strike back in the gap after a block; scramble: share of those odds left right after being hurt (so combos stay possible); mash: seconds between presses in a hold, and will: whether it struggles at all;
 // tech: landing roll; hop: emergency hop at the edge; read: extra guard for every repeat of the same move; pace: time between attacks; rest: length of its retreats.
 export const CPU_LEVELS=[
-  {name:'简单',shots:-1,guard:.10,keep:.35,parry:0,evade:.05,scramble:0,punish:0,will:.35,mash:.55,tech:.10,hop:.35,read:0,pace:1.5,rest:1.25,string:0,react:[9,18]},
-  {name:'普通',shots:0,guard:.45,keep:.70,parry:.06,evade:.30,scramble:.45,punish:.3,will:.75,mash:.34,tech:.40,hop:.7,read:.08,pace:1,rest:1,string:0,react:[6,14]},
-  {name:'困难',shots:1,guard:.74,keep:.92,parry:.13,evade:.55,scramble:.95,punish:.55,will:1,mash:.2,tech:.75,hop:.95,read:.09,pace:.75,rest:.6,string:.45,react:[3,9]}
+  {name:'简单',shots:-1,guard:.10,keep:.35,parry:0,evade:.05,ult:.3,scramble:0,punish:0,will:.35,mash:.55,tech:.10,hop:.35,read:0,pace:1.5,rest:1.25,string:0,react:[9,18]},
+  {name:'普通',shots:0,guard:.45,keep:.70,parry:.06,evade:.30,ult:.55,scramble:.45,punish:.3,will:.75,mash:.34,tech:.40,hop:.7,read:.08,pace:1,rest:1,string:0,react:[6,14]},
+  {name:'困难',shots:1,guard:.74,keep:.92,parry:.13,evade:.55,ult:.6,scramble:.95,punish:.55,will:1,mash:.2,tech:.75,hop:.95,read:.09,pace:.75,rest:.6,string:.45,react:[3,9]}
 ];
 const cpuLevel=(w,p)=>CPU_LEVELS[p.cpuLevel??w.cpuLevel]||CPU_LEVELS[1];
 const isCpu=(w,p)=>!w.online&&!w.training&&(p.id!==0||w.autoplay);
@@ -967,7 +1085,7 @@ function defend(w,p){
     const spec=f.pendingSkill;
     if(!spec)c.seen['s'+f.id]=undefined;
     else if(c.seen['s'+f.id]===undefined)c.seen['s'+f.id]=rnd(w)<L.evade;
-    else if(c.seen['s'+f.id]&&f.skillWindup<.13&&distance(p,{x:spec.cx??f.x,z:spec.cz??f.z})<spec.radius+.3){
+    else if(c.seen['s'+f.id]&&f.skillWindup<.13&&(spec.rush?onLane(p,f,spec,.5):distance(p,{x:spec.cx??f.x,z:spec.cz??f.z})<spec.radius+.3)){
       c.seen['s'+f.id]=false;
       if(cpuDodge(w,p,{x:spec.cx??f.x,z:spec.cz??f.z}))return {x:0,z:0};
     }
@@ -1110,7 +1228,10 @@ function ai(w,p,q){
     else if(d>2.6)return {x:0,z:0};
   }
   // React to the same visible charge state as a human, after a short reaction delay.
-  if(q.pendingSkill&&q.pendingSkill.windup-q.skillWindup>.18&&distance(p,{x:q.pendingSkill.cx??q.x,z:q.pendingSkill.cz??q.z})<q.pendingSkill.radius+.5){
+  if(q.pendingSkill?.rush){   // off the line, to the nearer side
+    const s=q.pendingSkill;
+    if(s.windup-q.skillWindup>.18&&onLane(p,q,s,.7)){const side=Math.sign((p.x-q.x)*s.dz-(p.z-q.z)*s.dx)||(p.id%2?1:-1);return {x:s.dz*side,z:-s.dx*side};}
+  }else if(q.pendingSkill&&q.pendingSkill.windup-q.skillWindup>.18&&distance(p,{x:q.pendingSkill.cx??q.x,z:q.pendingSkill.cz??q.z})<q.pendingSkill.radius+.5){
     if(q.pendingSkill.kind==='shieldQuake'&&p.grounded)jump(p);
     const cx=q.pendingSkill.cx??q.x,cz=q.pendingSkill.cz??q.z,away=Math.max(.01,Math.hypot(p.x-cx,p.z-cz));
     return away>.05?{x:(p.x-cx)/away,z:(p.z-cz)/away}:{x:-p.fx,z:-p.fz};
@@ -1163,7 +1284,12 @@ function ai(w,p,q){
     else if(!isRanged&&!foeKiter&&p.y<.5&&d<3.4&&d>1.4&&((w.tick+p.id*53)%180)<75){const side=p.id%2?1:-1;return {x:-p.fx*.85-p.fz*.4*side,z:-p.fz*.85+p.fx*.4*side};}
   }
   if(breather){p.running=false;const minD=hv.projectile?5.8:4.3,maxD=hv.projectile?7.6:5.6,back=d<minD?-1:d>maxD?.35:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.65*side,z:p.fz*back+p.fx*.65*side};}   // reset to midrange & circle
-  if(d<3.5&&p.grounded&&w.tick>300&&due(w,p,480,L.pace)&&p.energy>=1){
+  // A full gauge reaches across half the stage: use it on somebody who stands in the open.
+  if(p.energy>=3&&RUSH[characterOf(p).skill]&&p.grounded&&w.tick>300&&d>2.4&&d<8&&Math.abs(p.y-q.y)<1.4&&q.knocked<=0&&!(q.invuln>0)&&q.dodgeTime<=0&&due(w,p,200,L.pace)){skill(w,p,3);return {x:0,z:0};}
+  // Some gauges are saved up for the big one, unless there may be no later.
+  const c=p.cpu??={seen:{}};if(p.energy<1)c.save=undefined;else if(c.save===undefined)c.save=rnd(w)<L.ult;
+  const saving=c.save&&p.energy<3&&p.hp>30&&w.time>12;
+  if(d<3.5&&p.grounded&&w.tick>300&&!saving&&due(w,p,480,L.pace)&&p.energy>=1){
     const partner=duoPartner(w,p);
     // Let the human decide when to spend the pair's energy.
     if(partner?.id!==0)skill(w,p,partner?1:Math.min(3,Math.floor(p.energy)));
@@ -1230,7 +1356,7 @@ export function stepFighter(p,input,dt,stage=STAGES.classic){
   const wantsGuard=Boolean(input.guard);if(wantsGuard&&!p.guardPrev&&p.stun<=0&&p.attackTime<=0)p.parryWindow=.16;p.guardPrev=wantsGuard;
   p.blocking=wantsGuard&&p.stun<=0&&p.attackTime<=0&&p.dodgeTime<=0&&p.grabbedTarget===null&&!p.throwing&&!p.carrying&&p.skillTime<=0;
   let ix=p.skillTime>0?0:input.x||0,iz=p.skillTime>0?0:input.z||0;const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len;}
-  if(p.stun<=0&&p.dodgeTime<=0&&p.knocked<=0){
+  if(p.stun<=0&&p.dodgeTime<=0&&p.knocked<=0&&p.ult?.phase!=='go'){
     const slow=p.slowTime>0?.55:1;if(len===0||p.blocking||p.attackTime>0||p.carrying||!p.grounded&&p.vy<-2)p.running=false;
     const ground=terrain==='quicksand'?tp.sand??.45:terrain==='ice'?tp.ice??1.3:1,speed=p.blocking?1.2:p.charge!=null?1.6:(p.grabbedTarget!==null?4.8:p.attackTime>0?2:p.carrying?(p.carryHeavy?3.2:5.4):characterOf(p).speed*(p.spicyTime?1.55:p.running?1.6:1)*(p.rushTime>0?1.15:1))*slow*ground,accel=terrain==='ice'?tp.iceAccel??3:p.blocking?18:14;
     p.vx+=(ix*speed-p.vx)*Math.min(1,accel*dt);p.vz+=(iz*speed-p.vz)*Math.min(1,accel*dt);
@@ -1505,7 +1631,8 @@ function ringOut(w,p){
 export function step(w,input={},dt=STEP){
   if(w.ended){settle(w,dt);return;}   // nothing counts any more, but whoever is in the air still comes down
   if(w.record&&!w.intro&&!w.roundOver)w.record.seconds+=dt;
-  if(w.cinema){stepCinema(w,dt);if(!w.cinema)resolveDefeat(w);return;}
+  if(w.cinema){const c=w.cinema;stepCinema(w,dt);if(!w.cinema)resolveDefeat(w,c);return;}
+  if(w.card){w.card.t+=dt;if(w.card.t>=w.card.T)w.card=null;return;}
   if(w.clash){stepClash(w,dt);return;}
   if(w.hitStop>0){w.hitStop=Math.max(0,w.hitStop-dt);return;}
   if(w.intro>0){w.intro=Math.max(0,w.intro-dt);if(w.intro===0)emit(w,'fight',{roundNo:w.roundNo});return;}
@@ -1620,8 +1747,8 @@ export function step(w,input={},dt=STEP){
   for(const p of w.fighters)if(p.pendingSkill){
     const mate=w.fighters[p.pendingSkill.mate];
     if(p.hp<=0||p.stun>0||p.grabbedBy!==null||mate&&(mate.hp<=0||mate.stun>0||mate.skillTime<=0||mate.knocked>0||mate.grabbedBy!==null))cancelSkill(w,p);
-    else{p.skillWindup=Math.max(0,p.skillWindup-dt);if(p.skillWindup<=1e-8)releaseSkill(w,p);}
-  }
+    else{if(p.pendingSkill.rush&&p.skillWindup>RUSH_LOCK)aimLane(w,p);p.skillWindup=Math.max(0,p.skillWindup-dt);if(p.skillWindup<=1e-8)releaseSkill(w,p);}
+  }else if(p.ult&&!w.cinema)stepRush(w,p,dt);
   // Attach after both players moved: red and blue holders get identical positioning.
   for(const p of w.fighters)if(p.grabbedBy!==null){const holder=w.fighters.find(q=>q.id===p.grabbedBy);if(holder&&holder.grabbedTarget===p.id)placeHeld(w,holder,p);}
   for(const p of w.fighters)if(p.fell)ringOut(w,p);
@@ -1629,7 +1756,8 @@ export function step(w,input={},dt=STEP){
   for(let i=0;i<w.fighters.length;i++)for(let j=i+1;j<w.fighters.length;j++){
     const a=w.fighters[i],b=w.fighters[j],d=distance(a,b),inGrab=a.grabbedTarget===b.id||b.grabbedTarget===a.id;
     if(w.brawl&&(a.hp<=0||b.hp<=0))continue;
-    if(!inGrab&&d<.85&&Math.abs(a.y-b.y)<1.6){const nx=d>.001?(b.x-a.x)/d:1,nz=d>.001?(b.z-a.z)/d:0,push=(.85-d)/2;a.x-=nx*push;a.z-=nz*push;b.x+=nx*push;b.z+=nz*push;}
+    const through=[a,b].some(f=>f.ult?.phase==='go'&&!RUSH[f.ult.kind].thrown);   // a rush goes through friends and through whoever rolled
+    if(!inGrab&&!through&&d<.85&&Math.abs(a.y-b.y)<1.6){const nx=d>.001?(b.x-a.x)/d:1,nz=d>.001?(b.z-a.z)/d:0,push=(.85-d)/2;a.x-=nx*push;a.z-=nz*push;b.x+=nx*push;b.z+=nz*push;}
   }
   for(let i=w.bombs.length-1;i>=0;i--){
     const s=w.bombs[i],oldY=s.y;s.life-=dt;
@@ -1791,7 +1919,8 @@ export function step(w,input={},dt=STEP){
   if(!w.cinema)resolveDefeat(w);
 }
 
-function resolveDefeat(w){
+// film: the ultimate that has just ended. The star of a K.O. then rises over the place where it hit (sx,sy,sz), which is in the picture, not over where he was thrown.
+function resolveDefeat(w,film){
   if(w.bonus){
     if(w.time<=1e-8){
       w.time=0;w.winner=0;w.ended=true;emit(w,'end',{winner:0});
@@ -1802,7 +1931,7 @@ function resolveDefeat(w){
   const defeated=w.brawl?teamsAlive(w)<=1:w.fighters.some(p=>p.hp<=0&&p.respawnTimer<=0&&(!w.stock||p.lives<=1));
   if(defeated&&!w.training){
     const victim=w.fighters.find(p=>p.hp<=0&&!p.respawnTimer&&p.hurtTime>0&&p.knocked>0);
-    if(victim)emit(w,'skyKO',{id:victim.id,x:victim.x,y:victim.y,z:victim.z,dir:Math.sign(victim.vx)||1});
+    if(victim)emit(w,'skyKO',{id:victim.id,x:victim.x,y:victim.y,z:victim.z,dir:Math.sign(victim.vx)||1,...(film?.end&&film.targets[0]===victim.id?{sx:film.tx,sy:film.ty,sz:film.tz}:{})});
   }
   if(defeated||w.time<=0)finishRound(w,defeated);
 }

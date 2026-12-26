@@ -202,7 +202,7 @@ test('a thrown man cannot be grabbed again before he has landed, one launched by
 test('a CPU thrower does not turn to a third fighter',()=>{
   const random=Math.random;Math.random=()=>.5;try{
     const w=createWorld({chars:['cook','guardian','gunner'],stage:'classic'});w.crates=[];w.pieces=[];w.intro=0;w.tick=200;const [a,p,q]=w.fighters;
-    Object.assign(p,{x:0,z:3,fx:1,fz:0,aimAssist:false});Object.assign(q,{x:1.3,z:3,cpuLevel:0});Object.assign(a,{x:2.2,z:1.2});
+    Object.assign(p,{x:0,z:3,fx:1,fz:0,aimAssist:false});Object.assign(q,{x:1.3,z:3,cpuLevel:0,cpu:{seen:{},save:false}});Object.assign(a,{x:2.2,z:1.2});
     grab(w,p);until(w,()=>q.grabbedBy===p.id,.5);p.aggro=0;p.aggroTick=w.tick;let n=0;
     for(let i=0;i<300;i++){const fx=p.fx,fz=p.fz,was=p.throwing;step(w,{x:-1,z:0});if(was&&p.throwing){n++;assert.ok(Math.abs(p.fx-fx)+Math.abs(p.fz-fz)<1e-9);}}
     assert.ok(n>20);

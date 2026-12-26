@@ -57,7 +57,7 @@ test('awakening cancels a landed jab into heavy, with tiered special timing',()=
   assert.ok(a.attackConnected);heavy(w,a);assert.equal(a.attackType,'heavy');
   const afterJ=w.fighters[1].hp;
   run(w,.34);assert.ok(w.fighters[1].hp<afterJ,'heavy follow-up damages the same target');
-  assert.deepEqual(CINEMA_TIME,[0,.5,1.5,3.5]);
+  assert.deepEqual(CINEMA_TIME,[0,.5,1.5,2.75]);
   const c=pair();c.a.energy=3;skill(c.w,c.a,2);run(c.w,.7);assert.equal(c.w.cinema.T,1.5);
 });
 test('a lethal special finishes the cinematic before a single round award',()=>{

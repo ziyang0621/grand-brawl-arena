@@ -23,18 +23,21 @@ const SONGS={
     drums:'soft'}
 };
 
-export function createAudio(){
+// `context`: an OfflineAudioContext, to render the same sounds into a file (see renderSound); without it the page's own speakers.
+export function createAudio({context=null}={}){
   let ctx=null,master=null,sfxBus=null,musicBus=null,noise=null,muted=false,song=null,songId=null,timer=null,nextTime=0,step=0,duck=0,sfxCount=0,tension=0;
-  try{muted=localStorage.getItem('gb-muted')==='1';}catch{}
-  const T=()=>ctx.currentTime;
+  const BED=context? .36:.22,LOW=context? .17:.05;   // a video keeps its music under the film: many are watched on a phone's small speaker
+  let sink=null,at=null,recent=[],held=false;   // sink: a recording listens in instead of the speakers; at: the moment being written into an offline render
+  if(!context)try{muted=localStorage.getItem('gb-muted')==='1';}catch{}
+  const T=()=>at??ctx.currentTime;
   function unlock(){
-    if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
-      ctx=new AC();master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destination);
+    if(!ctx){const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!context&&!AC)return false;
+      ctx=context||new AC();master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destination);
       sfxBus=ctx.createGain();sfxBus.gain.value=.9;sfxBus.connect(master);
-      musicBus=ctx.createGain();musicBus.gain.value=.22;musicBus.connect(master);
+      musicBus=ctx.createGain();musicBus.gain.value=BED;musicBus.connect(master);
       noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
       if(songId){const id=songId;songId=null;music(id);}}
-    ctx.resume?.();return true;
+    if(!context&&!held)ctx.resume?.();return true;
   }
   const out=(bus,pan)=>{if(!pan||!ctx.createStereoPanner)return bus;const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));p.connect(bus);return p;};
   function osc(type,f0,f1,dur,vol,dest,t=T(),delay=0){
@@ -130,8 +133,10 @@ export function createAudio(){
     ui(d){osc('triangle',660,880,.08,.12,d);}
   };
   function play(name,o={}){
+    if(sink){sink('play',name,{...o});return;}
     if(!ctx||muted||!SFX[name])return;
-    if(sfxCount>14)return;sfxCount++;setTimeout(()=>sfxCount--,120);
+    if(at!==null){recent=recent.filter(t=>at-t<.12);if(recent.length>14)return;recent.push(at);}   // the same limit as below, on the recording's clock
+    else{if(sfxCount>14)return;sfxCount++;setTimeout(()=>sfxCount--,120);}
     const pan=o.x!=null?Math.max(-.8,Math.min(.8,o.x/16)):0,d=out(sfxBus,pan);
     SFX[name](d,o);
   }
@@ -192,6 +197,7 @@ export function createAudio(){
     track.connect(musicBus);track.start();
   }
   function music(id){
+    if(sink){sink('music',id);return;}
     if(id===songId)return;
     const keepScore=track&&id&&id!=='menu';
     songId=id;stopSynth();
@@ -211,12 +217,52 @@ export function createAudio(){
     }else startSynth();
   }
   function setTension(v){
+    if(sink){sink('setTension',v);return;}
     const next=Math.max(0,Math.min(1,v));
     if(track&&Math.abs(next-tension)>.001)track.playbackRate.setTargetAtTime(1+.045*next,T(),.55);
     tension=next;
   }
   function setMuted(v){muted=!!v;try{localStorage.setItem('gb-muted',muted?'1':'0');}catch{}if(master)master.gain.setTargetAtTime(muted?0:.8,T(),.03);}
   // Short dip in the music so a K.O. or a big special cuts through.
-  function dip(sec=.8){if(!musicBus)return;const t=T();musicBus.gain.cancelScheduledValues(t);musicBus.gain.setTargetAtTime(.05,t,.03);musicBus.gain.setTargetAtTime(.22,t+sec,.25);}
-  return {unlock,play,music,setMuted,setTension,dip,get muted(){return muted;},get ready(){return !!ctx;},get scorePlaying(){return !!track;}};
+  function dip(sec=.8){if(sink){sink('dip',sec);return;}if(!musicBus)return;const t=T();musicBus.gain.cancelScheduledValues(t);musicBus.gain.setTargetAtTime(LOW,t,.03);musicBus.gain.setTargetAtTime(BED,t+sec,.25);}
+  // ---- Recording: the page falls silent and stays where it was in the song, the calls go to `fn`, and an offline copy plays them back into a buffer. ----
+  function divert(fn){sink=fn;}
+  function hold(on){held=on;if(ctx)on?ctx.suspend?.():ctx.resume?.();}
+  // Offline only: put one remembered call at its time.
+  function replay(name,t,...args){at=Math.max(0,t);({play,dip}[name])?.(...args);at=null;}
+  // Offline only: the battle score from `offset` on, or the stage's own synthesised loop when the recording could not be loaded.
+  function lay(buffer,offset,id,seconds){
+    songId=id;song=SONGS[id]||SONGS.port;at=0;
+    if(buffer){track=ctx.createBufferSource();track.buffer=buffer;track.loop=true;track.connect(musicBus);track.start(0,((offset%buffer.duration)+buffer.duration)%buffer.duration);}
+    else{synthBus=ctx.createGain();synthBus.connect(musicBus);nextTime=0;step=0;while(nextTime<seconds){at=nextTime;schedule();}}
+    at=null;
+  }
+  return {unlock,play,music,setMuted,setTension,dip,divert,hold,replay,lay,get muted(){return muted;},get ready(){return !!ctx;},get scorePlaying(){return !!track;},get score(){return score;}};
+}
+// The sound of a recording: `calls` = [{t,name,args}] as `divert` heard them. The song is laid so that one of its big downbeats falls on `drop`,
+// the moment the music comes back after the film. Returns an AudioBuffer whose loudest peak sits just under full scale.
+const BAR=1.6,DROP_BAR=32;   // full-sail.mp3: 150 BPM, 40 bars; the last chorus starts at bar 32
+export async function renderSound({calls,seconds,stage='port',drop=0,score=null,rate=48000}){
+  const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;if(!Offline)throw Error('no offline audio');
+  const ctx=new Offline(2,Math.ceil(seconds*rate),rate);
+  if(!score)try{const r=await fetch(new URL('./full-sail.mp3',import.meta.url));if(r.ok)score=await ctx.decodeAudioData(await r.arrayBuffer());}catch{}
+  const audio=createAudio({context:ctx});audio.unlock();
+  audio.lay(score,DROP_BAR*BAR-drop,stage,seconds);
+  for(const c of calls)if(c.t<seconds)audio.replay(c.name,c.t,...c.args);
+  const out=await ctx.startRendering();
+  level(Array.from({length:out.numberOfChannels},(_,i)=>out.getChannelData(i)),rate);
+  return out;
+}
+// As loud as the clips around it in a feed (the loudest second about -10 dB), without clipping: a limiter that sees every hit 5 ms ahead and lets go slowly.
+export function level(lanes,rate,target=.3){
+  const n=lanes[0].length,block=64,blocks=Math.ceil(n/block),win=Math.round(rate/block),power=new Float32Array(blocks),peak=new Float32Array(blocks);
+  for(const d of lanes)for(let i=0;i<n;i++){const b=i/block|0,a=Math.abs(d[i]);power[b]+=a*a/lanes.length;if(a>peak[b])peak[b]=a;}
+  let sum=0,loud=0;for(let b=0;b<blocks;b++){sum+=power[b];if(b>=win)sum-=power[b-win];loud=Math.max(loud,sum);}
+  const gain=Math.min(4,target/(Math.sqrt(loud/(Math.min(blocks,win)*block))||1)),fade=Math.round(rate*.25),ease=1-Math.exp(-block/rate/.09);let now=1;
+  const want=b=>{let g=1;for(let k=b;k<Math.min(blocks,b+5);k++)g=Math.min(g,.94/Math.max(.94,peak[k]*gain));return g;};
+  for(let b=0;b<blocks;b++){
+    const from=now,goal=want(b);now=goal<now?goal:now+(goal-now)*ease;   // `want` already looks ahead, so the gain is down before the peak arrives
+    for(const d of lanes)for(let i=b*block,e=Math.min(n,i+block);i<e;i++)d[i]=Math.max(-.97,Math.min(.97,d[i]*gain*(from+(now-from)*(i-b*block)/block)))*Math.min(1,(n-i)/fade);
+  }
+  return lanes;
 }

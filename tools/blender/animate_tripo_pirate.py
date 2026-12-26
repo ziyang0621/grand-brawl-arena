@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import sys
 sys.path.insert(0, str(ROOT / 'tools/blender'))
 import glb_share
-import tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_rig, tripo_throws
+import tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_rig, tripo_throws, tripo_ults
 SOURCE = ROOT / 'models/tripo-pirate/tripo-out/tripo-pirate-rig-ebbdda11/model.glb'
 OUTPUT = ROOT / 'models/tripo-pirate-animated.glb'
 BLEND = ROOT / 'models/tripo-pirate-animated.blend'
@@ -627,6 +627,7 @@ def pose(name,t):
     right,left,blade=tripo_combat.animate(name,t,'sword',body,feet,right,left,blade)
     right,left,blade=tripo_flinch.animate(name,t,'sword',body,feet,right,left,blade)
     right,left,blade=tripo_throws.animate(name,t,'sword',body,feet,right,left,blade)
+    right,left,blade=tripo_ults.animate(name,t,'sword',body,feet,right,left,blade)
     apply_pose(body,right,left,blade,feet)
 
 def apply_pose(body,right,left,blade,feet):
@@ -705,6 +706,7 @@ durations.update(tripo_gait.CLIPS)
 durations.update(tripo_flinch.CLIPS)
 durations.update(tripo_down.CLIPS)
 durations.update(tripo_throws.CLIPS)
+durations.update(tripo_ults.clips('sword'))
 if '--only' in sys.argv:      # quick pose review: bake these clips, save the .blend, export nothing
     wanted=sys.argv[sys.argv.index('--only')+1].split(',')
     durations={k:v for k,v in durations.items() if k=='idle' or k in wanted}
@@ -748,6 +750,6 @@ for img in bpy.data.images:
 bpy.ops.export_scene.gltf(filepath=str(OUTPUT).replace('-animated.glb', '-animated-lite.glb'), export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_skins=True, export_all_influences=False, export_optimize_animation_size=True, export_yup=True, export_attributes=True)
 for built in (str(OUTPUT), str(OUTPUT).replace('-animated.glb', '-animated-lite.glb')):
-    tripo_throws.slim(built)
+    tripo_throws.slim(built, tripo_ults.clips('sword'))
     glb_share.share(built)      # last: it stores equal samples once, across all clips
 print('EXPORTED LITE')

@@ -370,6 +370,8 @@ const DRESSING={
     for(let i=0;i<count;i++){pos[i*3]=(Math.random()-.5)*56;pos[i*3+1]=Math.random()*18;pos[i*3+2]=(Math.random()-.5)*42;}
     flakes.setAttribute('position',new THREE.BufferAttribute(pos,3));
     const snow=new THREE.Points(flakes,new THREE.PointsMaterial({color:'#ffffff',size:.14,transparent:true,opacity:.9,depthWrite:false}));g.add(snow);
+    // Round, and never larger than 1.5 % of the picture: the ultimate films fly among the flakes.
+    snow.material.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_fragment>','if(length(gl_PointCoord-.5)>.5)discard;\n#include <clipping_planes_fragment>');s.vertexShader=s.vertexShader.replace('#include <logdepthbuf_vertex>','gl_PointSize=min(gl_PointSize,scale*.03);\n#include <logdepthbuf_vertex>');};
     anim.push((time,dt)=>{const a=flakes.attributes.position.array;for(let i=0;i<count;i++){a[i*3+1]-=dt*(1.2+(i%5)*.2);a[i*3]+=Math.sin(time+i)*dt*.3;if(a[i*3+1]<0)a[i*3+1]=18;}flakes.attributes.position.needsUpdate=true;});
 
   },

@@ -130,13 +130,13 @@ export function ceremonyPose(charId,kind,t,{tripo=true,hasUlt=true}={}){
   }
   // Victory celebration (`t` >= 0 seconds)
   const s=Math.max(0,t);
-  if(charId==='guardian'&&hasUlt)return {clip:'ult',frame:s<.5?48+s/.5*12:60+1.4*Math.sin((s-.5)*3.2)};
+  if(charId==='guardian'&&hasUlt)return {clip:'ult',frame:s<.5?110+s/.5*18:128+1.4*Math.sin((s-.5)*3.2)};
   if(charId==='guardian')return {clip:'guard',frame:Math.min(1,s/.35)*10};
   if(charId==='brawler')return {clip:'carry',frame:s<.35?s/.35*10:9.6+2*Math.sin((s-.35)*6.5)};
-  if(charId==='gunner'&&hasUlt)return {clip:'ult',frame:s<.4?s/.4*10:9.8+1.2*Math.sin((s-.4)*3.5)};
+  if(charId==='gunner'&&hasUlt)return {clip:'ult',frame:s<1.3?84+s/1.3*16:100+3*(1-Math.cos((s-1.3)*1.6))};   // blows the smoke off the muzzle, then the pistol goes on the shoulder
   if(charId==='gunner')return {clip:'shoot',frame:s<.35?s/.35*9:9};
   if(charId==='cook')return s<.55?{clip:'attack_b',frame:s/.55*22}:{clip:'idle',frame:((s-.55)*24)%96};
-  if(charId==='stormcaller'&&hasUlt)return {clip:'ult',frame:s<.45?s/.45*24:24+11*Math.sin((s-.45)*2.8)};
+  if(charId==='stormcaller'&&hasUlt)return {clip:'ult_call',frame:s<1.2?20+s/1.2*26:46+4*(1-Math.cos((s-1.2)*1.5))};   // she twirls the staff and shoulders it, as at the end of her film
   if(charId==='stormcaller')return {clip:'skill',frame:Math.min(1,s/.35)*8};
   // Red Sail (`swordsman`): brisk victory slash into blade-high triumph pose
   if(s<.42)return {clip:'attack_b',frame:4+s/.42*18};

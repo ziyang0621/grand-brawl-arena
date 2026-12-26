@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>特效试验台 · Grand Brawl</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#10131c;color:#fff4d9;font:600 13px system-ui;overflow:hidden}#stage canvas{display:block}nav{position:fixed;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:96vw}button{font:inherit;padding:6px 10px;border:2px solid #151a24;border-radius:5px;background:#ffefd0;color:#18283a;cursor:pointer}</style>
+<div id="stage"></div><nav id="nav"></nav>
+<script type="module">
+// Developer page: every effect of arena-fx.js next to real characters, on a snow stage and a dark deck.
+// Click a button to play it; __brawl.sheet([...names],{floor,times}) draws a contact sheet for the screenshot tool.
+import * as THREE from './vendor/three.module.js';
+import {loadGlbModel,instantiate} from './arena-glb.js';
+import {configureTripo,TRIPO_CHARS,tripoUrl} from './arena-tripo.js';
+import {mesh,ink} from './arena-gfx.js';
+import {createFx} from './arena-fx.js';
+const params=new URLSearchParams(location.search),lite=params.has('low');
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(36,1,.1,400);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;document.getElementById('stage').append(renderer.domElement);
+const hemi=new THREE.HemisphereLight('#fff6dc','#5f8aa0',1.5),sun=new THREE.DirectionalLight('#fff3d6',2.1);sun.position.set(-10,22,14);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});scene.add(hemi,sun);
+const set=new THREE.Group();scene.add(set);
+function floor(kind){
+  set.clear();const light=kind==='light';scene.background=new THREE.Color(light?'#bfe3f6':'#26304f');hemi.intensity=light?1.5:.8;sun.intensity=light?2.1:1.1;
+  const f=mesh(new THREE.PlaneGeometry(60,40).rotateX(-Math.PI/2),light?'#e6f0f8':'#6d4a33',set);f.castShadow=false;
+  for(let i=0;i<9;i++){const b=mesh(new THREE.BoxGeometry(3.2,2.4+(i*7%5)*.5,2),light?['#9fb4c8','#c86a52','#5f8f78'][i%3]:['#4a5068','#8a3f38','#3c5a58'][i%3],set,-18+i*4.4,1.4,-13);mesh(new THREE.ConeGeometry(2.6,1.4,4).rotateY(Math.PI/4),light?'#f7fbff':'#7a3a30',set,-18+i*4.4,3.6,-13);}
+  if(!light)for(let i=0;i<26;i++){const p=mesh(new THREE.PlaneGeometry(.06,40).rotateX(-Math.PI/2),'#4a3122',set,-24+i*2,.01,0);p.castShadow=false;}
+}
+floor('dark');
+const cast={};
+async function actor(id){if(cast[id])return cast[id];const c=TRIPO_CHARS[id],g=instantiate(await loadGlbModel(tripoUrl(c)),{preserveMaterials:true,ink:.0034,inkSkip:n=>/^Tripo(Eyes|Blush|Brow|Mouth|Tear)/.test(n)});configureTripo(g,c);const root=new THREE.Group();root.add(g.root);root.visible=false;scene.add(root);return cast[id]={g,root};}
+function pose(id,clip,frame,x,z,yaw,y=0){const a=cast[id];a.root.visible=true;a.root.position.set(x,y,z);a.root.rotation.set(0,yaw,0);a.g.pose(clip,frame/24);return a;}
+const fx=createFx({scene,camera,low:lite,reduceMotion:params.has('calm'),scenery:()=>[set]});
+for(const id of (params.get('cast')||'swordsman,guardian,brawler,cook').split(','))await actor(id);
+fx.warm(renderer,['斩']);
+const V=(x,y,z)=>({x,y,z}),R=Math.PI/2;
+const lens=(x=0,y=2.2,z=11,tx=0,ty=1.6,tz=0,fov=36)=>{camera.fov=fov;camera.position.set(x,y,z);camera.lookAt(tx,ty,tz);camera.updateProjectionMatrix();};
+const duo=(a='swordsman',b='guardian')=>{pose(a,'attack_a',15,1.9,0,R);pose(b,'hurt',6,-.3,0,R);};
+// name -> {t:[moments], go(): starts it and may return a per-frame function (t,dt)}
+const S={
+  cut:{t:[.03,.07,.12,.30,.42,.5,.58,.68],go(){duo();lens();fx.cut({from:V(-4,1.5,0),to:V(4,1.75,0),color:'#ff2418'});}},
+  cross:{t:[.05,.12,.2,.42,.55,.62,.7,.8],go(){duo();pose('swordsman','attack_a',15,2.6,.6,Math.PI);lens();let a=0;return t=>{if(t>.0&&a<1){a=1;fx.cut({from:V(-4,1.3,0),to:V(4,1.9,0),color:'#ff2418',life:.95});}if(t>.05&&a<2){a=2;fx.cut({from:V(-.6,5.4,0),to:V(.1,-1.7,0),color:'#ff2418',life:.9,width:.5});fx.glow({at:V(-.2,1.6,0),size:3,color:'#ff5a30',life:.7});fx.sparks({at:V(-.2,1.6,0),color:'#ff3a20',n:30});}};}},
+  trail:{t:[.04,.08,.12,.16,.22,.28,.34,.4],go(){duo();lens();const h=fx.trail('blade',{color:'#ff2418'});return t=>{if(t<.2){const a=-2.4+t*22;const c=V(1.9,1.7,.3);h.push(V(c.x+Math.sin(a)*.7,c.y+Math.cos(a)*.5,c.z+.2),V(c.x+Math.sin(a)*2.5,c.y+Math.cos(a)*1.7,c.z+.6));}else h.end();};}},
+  dash:{t:[.05,.1,.16,.22,.28,.34,.4,.46],go(){pose('guardian','idle',2,-3.4,-.6,R);lens(0,2,12);const h=fx.trail('dash',{color:'#ff2418',life:.3});return t=>{const x=lerp(5,-5,Math.min(1,t/.26));pose('swordsman','attack_a',10,x,0,-R);if(t<.28)h.push(V(x+.3,.7+.2*Math.sin(t*20),.6),V(x+.6,2.5,.7));else h.end();};}},
+  slash:{t:[.02,.05,.08,.14,.19,.24,.29,.33],go(){duo();lens();fx.slash({at:V(0,1.6,.2),yaw:.2,pitch:-.9,roll:.25,radius:2.8,arc:3.6,width:1.0,color:'#ff2418'});}},
+  slashes:{t:[.03,.07,.12,.17,.22,.27,.32,.38],go(){duo('guardian','swordsman');lens();fx.slash({at:V(0,1.6,.4),roll:-1.0,radius:2.3,arc:2.8,color:'#1583ff',core:'#d8fbff'});let a=0;return t=>{if(t>.1&&!a){a=1;fx.slash({at:V(0,1.6,.4),roll:.9,radius:2.3,arc:-2.8,color:'#1583ff',core:'#d8fbff'});}};}},
+  pillar:{t:[.03,.08,.16,.3,.5,.68,.78,.86],go(){pose('guardian','knock',6,0,0,R,.6);lens(0,2.6,13,0,2.4);fx.fire({at:V(0,0,0),kind:'pillar',radius:1.3,height:5.4});}},
+  ring:{t:[.03,.08,.16,.3,.5,.68,.78,.86],go(){pose('cook','heavy',9,0,0,R);lens(0,3,11);fx.fire({at:V(0,0,0),kind:'ring',radius:2.4,height:1.5});}},
+  comet:{t:[.04,.1,.18,.26,.34,.42,.5,.58],go(){lens(0,2.4,13,0,1.9);pose('guardian','idle',2,-4.6,-.8,R);const h=fx.fire({at:V(5,1.6,0),kind:'comet',radius:.85,height:4.6,dir:V(-1,0,0),life:.62});return t=>{const u=Math.min(1,t/.42),x=lerp(5,-4,u),y=1.5+1.0*Math.sin(u*Math.PI);pose('cook','ult',40,x+1.2,0,-R,y-1.2);h.move(V(x,y+.1,.2));};}},
+  wheel:{t:[.04,.1,.18,.26,.34,.42,.5,.58],go(){pose('cook','heavy',9,0,0,R,.4);lens(0,2.4,11,0,1.9);const h=fx.fire({at:V(0,2,.3),kind:'wheel',radius:1.9,life:.62});}},
+  flatwheel:{t:[.04,.1,.18,.26,.34,.42,.5,.58],go(){pose('cook','heavy',9,0,0,R,.4);lens(0,2.8,11,0,1.7);fx.fire({at:V(0,1.8,0),kind:'wheel',radius:2.2,pitch:-R+.18,roll:0,life:.62});}},
+  shock:{t:[.02,.06,.12,.2,.28,.36,.44,.52],go(){pose('guardian','heavy',12,0,0,R);lens(0,3.4,13,0,1);fx.shock({at:V(0,0,0),radius:4.6,dome:1});}},
+  airring:{t:[.02,.06,.1,.15,.2,.26,.32,.38],go(){duo('brawler','guardian');lens(3,2.2,10.5,0,1.6);fx.shock({at:V(.3,1.7,0),radius:2.4,color:'#ff8a1f',core:'#fff3c0',up:V(-1,.15,0),life:.4,wall:0});}},
+  burst:{t:[.0,.017,.034,.06,.1,.15,.2,.27],go(){duo('brawler','guardian');lens();fx.burst({at:V(0,1.7,.3),size:2.6});}},
+  hit:{t:[.017,.034,.06,.1,.15,.2,.27,.34],go(){duo('brawler','guardian');lens();fx.hit({at:V(0,1.7,.3),dir:V(-1,.2,0),size:1.7});}},
+  cracks:{t:[.03,.07,.15,.4,.8,1.3,1.9,2.3],go(){pose('guardian','heavy',12,0,0,R);lens(0,5.4,11,0,.6);fx.cracks({at:V(0,0,0),radius:4.4,n:10});}},
+  ground:{t:[.03,.08,.16,.3,.5,.8,1.2,1.9],go(){pose('guardian','heavy',12,0,0,R);lens(0,3.2,11,0,1.2);fx.cracks({at:V(0,0,0),radius:4.4,n:10});fx.crater({at:V(0,0,0),radius:2.1});fx.rocks({at:V(0,0,0),n:16});fx.shock({at:V(0,0,0),radius:5,dome:0});}},
+  sparks:{t:[.02,.06,.12,.2,.28,.36,.42,.48],go(){duo();lens();fx.sparks({at:V(0,1.6,.3),n:34,dir:V(-1,.5,0)});}},
+  glow:{t:[.0,.04,.08,.14,.2,.25,.3,.34],go(){duo();lens();fx.glow({at:V(0,1.6,.3),size:3});}},
+  lines:{t:[.0,.05,.1,.2,.0,.05,.1,.2],go(){duo();lens();fx.lines({strength:.8,life:.4,cx:0,cy:-.1});}},
+  rush:{t:[.0,.05,.1,.2,.25,.3,.35,.4],go(){duo();lens();fx.lines({strength:.8,life:.5,kind:'rush'});}},
+  bburst:{t:[.02,.05,.1,.3,.6,.68,.73,.78],go(){duo();for(const k in cast)fx.front(cast[k].root);lens();fx.backdrop({kind:'burst'});}},
+  bstreak:{t:[.02,.05,.1,.3,.6,.68,.73,.78],go(){duo('guardian','swordsman');for(const k in cast)fx.front(cast[k].root);lens();fx.backdrop({kind:'streak',angle:.08});}},
+  bink:{t:[.02,.05,.1,.3,.6,.68,.73,.78],go(){duo();for(const k in cast)fx.front(cast[k].root);lens();fx.backdrop({kind:'ink',angle:.32});}},
+  bsky:{t:[.02,.05,.1,.3,.6,.68,.73,.78],go(){pose('brawler','upper',9,1,0,-R);pose('guardian','knock',6,-.7,0,R,1.4);for(const k in cast)fx.front(cast[k].root);lens();fx.backdrop({kind:'sky',speed:1.6});}},
+  glyph:{t:[.02,.06,.1,.16,.4,.72,.85,.95],go(){duo();lens();fx.glyph('斩',{x:-.45,y:.15,size:.62});}},
+  glyph2:{t:[.02,.06,.12,.2,.4,.72,.85,.95],go(){duo('cook','guardian');lens();fx.glyph('烈焰！',{x:0,y:.35,size:.42,color:'#ff8a12',edge:'#fff6e2'});}},
+  glyphw:{t:[.02,.06,.12,.2,.4,.72,.85,.95],go(){duo();lens();fx.glyph('碎',{at:V(-2.6,3.4,0),size:2.6,color:'#1e8cff'});}},
+  flash:{t:[.0,.05,.1,.0,.0,.0,.0,.0],go(){duo();lens();fx.flash({alpha:.7});}},
+  invert:{t:[.0,.03,.06],go(){duo();lens();fx.burst({at:V(0,1.7,.3),size:2.6});fx.invert({life:.05});}},
+  impact:{t:[.017,.05,.09,.2],go(){duo('brawler','guardian');lens();fx.burst({at:V(0,1.7,.3),size:2.6});let a=0;return t=>{if(t>.012&&!a){a=1;fx.impact({life:.08,cy:.1});}};}},
+  vignette:{t:[.05,.2,.6,.75],go(){duo();lens();fx.vignette({alpha:.9});}},
+  shield:{t:[0,.2,.4,.6,.8,1,1.2,1.4],go(){pose('guardian','idle',2,-1.6,0,.4);lens(0,2,8.6,0,1.7);const s=fx.shield({radius:.85});return t=>{s.position.set(1.1,1.8,.6);s.rotation.set(-.15,-.9+t*1.6,0);};}},
+  spin:{t:[.05,.1,.15,.2,.25,.3,.35,.4],go(){pose('swordsman','hurt',6,-3.4,0,R);lens(0,2.4,11,0,1.7);const s=fx.shield({radius:.85}),b=fx.spin({at:V(0,0,0),radius:.95});return t=>{const x=lerp(4.5,-2.6,Math.min(1,t/.35));s.position.set(x,1.8,.3);s.rotation.set(-R+.55,0,0);s.rotateZ(t*30);b.move(s.position,{pitch:-R+.55,yaw:0,roll:0});};}},
+  arm:{t:[.0,.05,.1,.15,.2,.26,.32,.4],go(){pose('brawler','heavy',12,3.4,0,-R);pose('guardian','hurt',6,-3.2,0,R);lens(0,2.4,12,0,1.8);const h=fx.arm({});return t=>{const u=Math.min(1,t/.2),x=lerp(2.4,-2.6,u);h.set(V(3.1,1.75,.35),V(x,1.95,.35),{bend:.35*Math.sin(u*Math.PI)+.05,roll:t*14});};}},
+  armnear:{t:[0,.3,.6,.9],go(){pose('brawler','heavy',12,1.9,0,-R);lens(-1.6,2.1,6,0,1.7);const h=fx.arm({});return t=>{h.set(V(1.6,1.7,.35),V(-1,1.95,.55),{bend:{x:0,y:.15,z:.3},roll:t*3});};}}
+};
+function lerp(a,b,t){return a+(b-a)*t;}
+let play=null,clock=0;
+function reset(){fx.clear();for(const k in cast){cast[k].root.visible=false;fx.front(cast[k].root,false);}play=null;}
+function start(name){reset();clock=0;play=S[name].go()||null;play?.(0,0);}
+function advance(dt,held){clock+=dt;play?.(clock,dt);fx.update(dt,held);}
+const draw=()=>renderer.render(scene,camera);
+// Contact sheet: one row per effect, one column per moment. `light` rows alternate with dark ones when floor is 'both'.
+function sheet(names,{floor:fl='both',w=320,h=230,cols=8,times}={}){
+  live=false;document.getElementById('sheet')?.remove();const rows=[];for(const n of names)for(const f of fl==='both'?['dark','light']:[fl]){const t=times||S[n].t;for(let i=0;i<t.length;i+=cols)rows.push([n,f,t.slice(i,i+cols),t]);}
+  const c=document.createElement('canvas');c.id='sheet';c.width=w*cols;c.height=h*rows.length;c.style.cssText=`position:fixed;left:0;top:0;z-index:9;width:${c.width}px;height:${c.height}px`;document.body.append(c);const g=c.getContext('2d');
+  renderer.setSize(w,h);camera.aspect=w/h;const calls=[];
+  rows.forEach(([n,f,t,all],r)=>{floor(f);start(n);let now=0;fx.update(0);t.forEach((at,i)=>{if(at<now){start(n);now=0;fx.update(0);}while(now<at-1e-6){const d=Math.min(1/120,at-now);advance(d);now+=d;}camera.updateProjectionMatrix();draw();calls.push(renderer.info.render.calls);g.drawImage(renderer.domElement,i*w,r*h,w,h);g.fillStyle='#000a';g.fillRect(i*w,r*h,96,16);g.fillStyle='#fff';g.font='12px sans-serif';g.fillText(n+' '+Math.round(at*1000)+'ms',i*w+4,r*h+12);});});
+  return [c.width,c.height,Math.max(...calls)];
+}
+let live=true;
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+resize();addEventListener('resize',resize);
+let loop=null;for(const n in S){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{start(n);loop=n;};document.getElementById('nav').append(b);}
+const fb=document.createElement('button');fb.textContent='☀/☾';let day=false;fb.onclick=()=>{day=!day;floor(day?'light':'dark');};document.getElementById('nav').append(fb);
+duo();lens();
+const ck=new THREE.Clock();renderer.setAnimationLoop(()=>{const dt=Math.min(ck.getDelta(),.05);if(!live)return;if(loop&&clock>Math.max(...S[loop].t)+.6)start(loop);if(loop)advance(dt);else fx.update(dt);draw();});
+window.__brawl={THREE,scene,camera,renderer,fx,cast,S,start,advance,reset,sheet,draw,lens,floor,pose,V};
+</script></html>

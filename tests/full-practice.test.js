@@ -14,7 +14,7 @@ test('full practice opens with a reachable dummy and keeps practice items on all
     assert.equal(p.energy,p.energyMax);assert.equal(p.item,'assist');
     assert.deepEqual(w.pickups.map(h=>h.type),['spicyMeat','springBoots']);
     skill(w,p,3);assert.equal(p.energy,0);
-    for(let i=0;i<140&&!w.cinema;i++)step(w);
+    for(let i=0;i<300&&!w.cinema;i++)step(w);
     assert.equal(w.cinema?.level,3,char+' on '+stage);
     assert.ok(w.cinema.targets.includes(q.id));
     assert.equal(p.hp,100);assert.equal(w.crates[0].hp,1);
@@ -23,8 +23,8 @@ test('full practice opens with a reachable dummy and keeps practice items on all
 test('practice refills after cooldown even on a miss, preserving cooldown and the dummy gauge',()=>{
   const w=practice(),[p,q]=w.fighters;q.x=12;
   for(const lvl of [3,1,2,3]){
-    skill(w,p,lvl);assert.equal(p.energy,3-lvl);
-    for(let i=0;i<300&&p.skillCD>0;i++){assert.ok(p.energy<3);step(w);}
+    Object.assign(p,{x:0,z:0});skill(w,p,lvl);assert.equal(p.energy,3-lvl);
+    for(let i=0;i<500&&(w.card||p.skillCD>0);i++){assert.ok(p.energy<3);step(w);}
     assert.equal(p.energy,3);assert.equal(p.skillCD,0);
   }
   assert.equal(q.energy,1);assert.equal(w.time,w.roundTime);

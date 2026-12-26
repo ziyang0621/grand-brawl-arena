@@ -214,7 +214,7 @@ def animate(name, t, style, body, feet, right, left, axis):
     return put(pose, body, feet)
 
 
-def slim(path):
+def slim(path, more=()):
     """The exporter writes three tracks per bone and clip, and most of them only repeat the rest pose: 40 KB of JSON a clip. Drop those from
     the clips of this module (a bone without a track simply rests), so five clips cost less than two. Other clips are left as they are."""
     import json
@@ -236,7 +236,7 @@ def slim(path):
         return all(abs(v - rest[i % n]) < 1e-4 for i, v in enumerate(values))
     dropped = set()
     for clip in doc['animations']:
-        if clip['name'] not in CLIPS:
+        if clip['name'] not in CLIPS and clip['name'] not in more:
             continue
         keep = [c for c in clip['channels'] if not still(c, clip['samplers'][c['sampler']])]
         used = sorted({c['sampler'] for c in keep})
