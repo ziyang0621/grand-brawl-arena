@@ -23,7 +23,7 @@ SPECS = {
     'guardian': {
         'source': 'models/tripo-roster/guardian/rig-mixamo/tripo-out/*/model.glb',
         'style': 'swordshield', 'weapon': 'sword', 'off_hand': 'buckler',
-        'soften_at': [('run', 1), ('run', 5), ('run', 9), ('run', 13), ('run_start', 3), ('turn_skid', 6), ('down_back', 27), ('down_front', 31)],   # his long coat tears first where the legs open widest
+        'soften_at': [('run', 1), ('run', 5), ('run', 9), ('run', 13), ('run_start', 3), ('turn_skid', 6), ('down_back', 27), ('down_front', 31), ('guard', 12), ('guard_parry', 2)],   # his long coat tears first where the legs open widest
         'face': {'centre': (.002, .4323), 'look': (400, 520), 'skin': [(345, 555), (455, 555)],
                  'eyes': {1: (443, 508, 60, 50), -1: (352, 508, 60, 50)}, 'brows': {1: (452, 487, 85, 34), -1: (348, 487, 85, 34)}, 'mouth': (398, 580, 80, 30)},
         'sway': {'head_hair': False}                      # the cap must not flutter; his scarf (a helper-bone chain) still does,
@@ -46,6 +46,7 @@ SPECS = {
     'stormcaller': {
         'source': 'models/tripo-roster/stormcaller/rig/tripo-out/*/model.glb',
         'style': 'staff', 'weapon': 'staff', 'off_hand': None,
+        'soften_at': [('guard', 12), ('guard_parry', 2), ('run', 6), ('run', 14)],      # her skirt: neighbouring vertices hang wholly on the hips or wholly on a thigh, the cloth folds over and the ink shell shows black
         'face': {'centre': (-.0444, .391), 'look': (495, 520), 'skin': [(450, 560), (560, 555)],
                  'eyes': {1: (550, 497, 70, 80), -1: (437, 498, 70, 80)}, 'brows': {1: (565, 445, 110, 45), -1: (430, 442, 110, 45, 'ink')}, 'mouth': (497, 585, 95, 35)},
     },

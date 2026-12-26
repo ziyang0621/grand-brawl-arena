@@ -18,7 +18,7 @@ from mathutils import Vector, Quaternion, Matrix
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/blender'))
 import glb_share
-import tripo_rig, tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_throws, tripo_ults
+import tripo_rig, tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_guard, tripo_throws, tripo_ults
 from tripo_specs import SPECS
 
 CID = sys.argv[sys.argv.index('--') + 1]
@@ -77,17 +77,22 @@ def point(name, direction):
     orient(name, old.rotation_difference(direction.normalized()) @ basis)
 
 
-def limb(upper, lower, target, pole):
-    """Two-bone IK in armature space, with an explicit bend direction (knees forward, elbows back/out)."""
+def limb(upper, lower, target, pole, hand=None, true=0):
+    """Two-bone IK in armature space, with an explicit bend direction (knees forward, elbows back/out). Some rigs store arm bones shorter than the arm:
+    the solver then keeps the arm straight. `true` 0..1 goes over to the real lengths, joint to joint (`hand` = the wrist bone)."""
     a, b = pb[upper.name], pb[lower.name]
     start = a.head.copy()
     v = target - start
-    d = min(max(v.length, abs(a.length - b.length) + .0001), a.length + b.length - .0001)
+    la, lb = a.length, b.length
+    if true:
+        la += ((lower.head_local - upper.head_local).length - la) * true
+        lb += ((hand.head_local - lower.head_local).length - lb) * true
+    d = min(max(v.length, abs(la - lb) + .0001), la + lb - .0001)
     axis = v.normalized()
     bend = Vector(pole) - axis * Vector(pole).dot(axis)
     bend.normalize()
-    along = (a.length * a.length - b.length * b.length + d * d) / (2 * d)
-    elbow = start + axis * along + bend * math.sqrt(max(0, a.length * a.length - along * along))
+    along = (la * la - lb * lb + d * d) / (2 * d)
+    elbow = start + axis * along + bend * math.sqrt(max(0, la * la - along * along))
     end = start + axis * d
     point(a.name, elbow - start)
     point(b.name, end - pb[b.name].head)
@@ -122,6 +127,7 @@ def keys(T, vals):
 # ---------------------------------------------------------------- hands: re-skin by distance to the finger bones
 FINGER_REACH, FINGER_TIP, FINGER_SOFT = .05 * SA, .7, .0065 * SA   # tuned on the pirate's hand; scale by this character's arm size
 FINGER_CURL = (18, 28)
+FIST_CURL = .9      # how much further the fingers close when a guard asks for a fist (tripo_guard.py)
 
 
 def rebind_hands():
@@ -512,10 +518,6 @@ def pose(name, t):
         right, left, axis = skill(name, t, body, feet, right, left, axis)
     elif name == 'ult':
         right, left, axis = STYLE_ULT[STYLE](t, body, feet, right, left, axis)
-    elif name in ('guard', 'guard_hit'):
-        right, left = guard_hands(right, left)
-        axis = Vector((.12, .4, .9)).normalized()
-        body.update(dz=-.06, lean=7, yaw=10, head_yaw=-6)
     elif name == 'carry':
         right, left, axis = Vector((.0, .07, .245)), Vector((.0, -.07, .245)), Vector((.0, .6, .8)).normalized()
         body.update(lean=-4, dz=PIRATE_STAND - .012, head_pitch=3)
@@ -592,11 +594,12 @@ def pose(name, t):
     if name == 'carry_walk':
         right, left, axis = Vector((.0, .07, .245)), Vector((.0, -.07, .245)), Vector((.0, .6, .8)).normalized()
         body.update(lean=-3, yaw=body['yaw'] * .35, head_yaw=0, roll=body['roll'] * .5)
-    if SPEC['weapon'] == 'pistol' and name not in ATTACK_POWER and name not in ('skill', 'ult', 'guard', 'guard_hit', 'carry', 'carry_walk', 'throw', 'toss', 'climb', 'climbTop'):
+    if SPEC['weapon'] == 'pistol' and name not in ATTACK_POWER and name not in ('skill', 'ult', 'carry', 'carry_walk', 'throw', 'toss', 'climb', 'climbTop'):
         axis = gun_idle_axis(name, axis)
     right, left, axis = tripo_combat.animate(name, t, STYLE, body, feet, right, left, axis)
     right, left, axis = tripo_flinch.animate(name, t, STYLE, body, feet, right, left, axis)
     right, left, axis = tripo_throws.animate(name, t, STYLE, body, feet, right, left, axis)
+    right, left, axis = tripo_guard.animate(name, t, STYLE, body, feet, right, left, axis)
     right, left, axis = tripo_ults.animate(name, t, STYLE, body, feet, right, left, axis)
     apply_pose(body, right, left, axis, feet, name)
 
@@ -635,19 +638,50 @@ def apply_pose(body, right, left, axis, feet, name):
             elif 'sole' in body:
                 along = pb[side['foot'].name].matrix.to_quaternion()
                 orient(side['foot'].name, along.slerp(Quaternion(SPINE_FRONT, math.radians(body['boot'][i])) @ rest[side['foot'].name].to_quaternion(), min(1, max(0, body['sole'][i]))))
-    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'ult_ready', 'guard', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
+    if body.get('shoe'):       # tripo_guard.py, the cook: his shoes hang on bones of their own beside the cuff bone posed above, and would tilt with the shin
+        for side, pitch, share in zip((RIGHT, LEFT), *body['shoe']):
+            for b in side['shin'].children:
+                if b.children:
+                    flat = Quaternion(SPINE_FRONT, math.radians(pitch)) @ rest[b.name].to_quaternion()
+                    orient(b.name, pb[b.name].matrix.to_quaternion().slerp(flat, min(1, max(0, share))))
+    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'ult_ready', 'guard', 'guard_hit', 'guard_heavy', 'guard_parry', 'guard_walk', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
         left = right + axis * .24 + Vector((0, -.07, 0))      # the off hand rides the staff, a hand-span below the fist
     # Elbow bend direction: out and slightly back by default. The cook's narrow shoulders and long arms flare their elbows with that,
     # so his spec asks for 'back' (see tripo_specs.py); changing it for everyone doubled finger stretch on the others.
     px, py = SPEC.get('elbow_pole', (-.15, 1.0))
     for i, (side, hand, pole) in enumerate(((RIGHT, right, (px, py, -.2)), (LEFT, left, (px, -py, -.2)))):
         target = pb[side['upper'].name].head + total @ (hand * SA)
+        if i == 0:
+            main = target
+        elif body.get('ride'):                                # the off hand on the shaft, wherever the main fist holds it
+            spot = main + axis * (body['ride'][0] * SA)
+            if 'shaft' in hand_ready:                         # the staff leans back in her fist: take the real shaft, and lay the palm on it, not the wrist
+                turn = HOLD_AXIS[0].rotation_difference(axis) @ hand_ready['ready']
+                spot = main + turn @ hand_ready['grip'] + turn @ hand_ready['shaft'] * (body['ride'][0] * SA)
+                for _ in range(3):
+                    limb(side['upper'], side['fore'], spot, total @ Vector(body['elbows'][i]), side['wrist'], body.get('bend', 0))
+                    spot = spot + main + turn @ hand_ready['grip'] + turn @ hand_ready['shaft'] * (body['ride'][0] * SA) - palm_of(side)
+            target = target.lerp(spot, body['ride'][1])
+        if body.get('elbows'):
+            pole = Vector(pole).lerp(body['elbows'][i], body['elbows'][2])
         pole = total @ Vector(pole)
         if DOWN:
             shoulder = pb[side['upper'].name].head.copy()
             target = DOWN.hand(i, target, shoulder)
             pole = DOWN.elbow(i, pole, target, shoulder)
-        limb(side['upper'], side['fore'], target, pole)
+        limb(side['upper'], side['fore'], target, pole, side['wrist'], body.get('bend', 0))
+    if body.get('shield') and 'shield' in hand_ready:     # turn the forearm about its own length until the buckler faces the blow
+        fore, (face, share) = LEFT['fore'].name, body['shield']
+        q = pb[fore].matrix.to_quaternion()
+        along, now = q @ Vector((0, 1, 0)), q @ hand_ready['shield']
+        a, b = now - along * now.dot(along), face - along * face.dot(along)
+        turn = math.atan2(along.dot(a.cross(b)), a.dot(b))
+        orient(fore, Quaternion(along, turn * share) @ q)
+    if body.get('turn'):     # bare fists on guard: each forearm turned about its own length, half of it at the elbow, the rest at the wrist
+        for side in (RIGHT, LEFT):
+            along = (pb[side['fore'].name].matrix.to_quaternion() @ Vector((0, 1, 0))).normalized()
+            for part in ('fore', 'wrist'):
+                orient(side[part].name, Quaternion(along, math.radians(-side['sign'] * body['turn'] / 2)) @ pb[side[part].name].matrix.to_quaternion())
     if DOWN:
         axis = DOWN.weapon(axis)
     if HAS_WEAPON:
@@ -655,6 +689,28 @@ def apply_pose(body, right, left, axis, feet, name):
         if 'ready' not in hand_ready:
             hand_ready['ready'] = pb[wrist].matrix.to_quaternion().copy()
         orient(wrist, HOLD_AXIS[0].rotation_difference(axis) @ hand_ready['bound' if DOWN else 'ready'])
+    clasp, hold = tripo_guard.STYLES.get(STYLE, {}).get('clasp'), tripo_guard.STYLES.get(STYLE, {}).get('grip') if body.get('fist') else None
+    if hold:      # the main fist turned round the shaft, which stays where it points (guard of the stormcaller)
+        q = pb[wrist].matrix.to_quaternion()
+        orient(wrist, Quaternion(q @ hand_ready['shaft'], math.radians(hold['turn'] * body['fist'])) @ q)
+    if clasp and body.get('ride') and body['ride'][1] > 0:     # the off hand laid on the barrel itself, palm against it (guard of the gunner)
+        along, share = body['ride']
+        held, free = pb[RIGHT['wrist'].name], LEFT['wrist']
+        if 'shaft' in hand_ready:      # the staff leans back in her fist: take the real shaft
+            axis = held.matrix.to_quaternion() @ hand_ready['shaft']
+        grip = held.head + (sum((pb[c.name].head for c in RIGHT['wrist'].children), Vector()) / len(RIGHT['wrist'].children) - held.head) * .55
+        hand = sum((c.head_local for c in free.children), Vector()) / len(free.children) - free.head_local
+
+        def frame(fingers, palm):
+            fingers = fingers.normalized()
+            palm = (palm - fingers * palm.dot(fingers)).normalized()
+            return Matrix((fingers, palm, fingers.cross(palm))).transposed()
+        turn = Vector(clasp['axis']).rotation_difference(axis)       # it turns with the gun
+        now = frame(turn @ Vector(clasp['fingers']), turn @ Vector(clasp['palm']))
+        spot = grip + axis * along - now @ Vector((hand.length * clasp.get('deep', .8), clasp['thick'], 0))
+        limb(LEFT['upper'], LEFT['fore'], pb[free.name].head.lerp(spot, share), pole, free, 1)
+        own = (now @ frame(hand, UP.cross(hand)).transposed()).to_quaternion() @ rest[free.name].to_quaternion()
+        orient(free.name, pb[free.name].matrix.to_quaternion().slerp(own, share))
     # Curl the fingers toward the palm. The thumb is the chain whose root is nearest the wrist; neighbours must
     # curl alike or the webbing tears.
     for side, sign in ((RIGHT, -1), (LEFT, 1)):
@@ -665,19 +721,38 @@ def apply_pose(body, right, left, axis, feet, name):
             top = b
             while top.parent is not None and top.parent.name != wrist.name:
                 top = top.parent
-            b.rotation_quaternion = Quaternion(curl_axis, math.radians(FINGER_CURL[0] if top == thumb else FINGER_CURL[1]))
+            b.rotation_quaternion = Quaternion(curl_axis, math.radians((FINGER_CURL[0] if top == thumb else FINGER_CURL[1]) * (1 + FIST_CURL * body.get('fist', 0))))
+            if b == thumb and body.get('fist') and not HAS_WEAPON:      # a bare fist: the thumb lies down over the fingers
+                own = rest[b.name].to_quaternion()
+                down = (own @ Vector((0, 1, 0))).rotation_difference(Vector((.62, -sign * .35, -.70)).normalized())
+                b.rotation_quaternion = own.inverted() @ Quaternion().slerp(down, body['fist']) @ own
+        if hold:
+            close_round(wrist, thumb, sign, hold['R' if side is RIGHT else 'L'], body['fist'])
     update()
 
 
+def close_round(wrist, thumb, sign, how, share):
+    """A hand closed round a shaft (tripo_guard.py, `grip`): the three joints of every finger, `side` = the finger swung to the thumb at its knuckle, and where
+    each bone of the thumb points, seen in the hand at rest."""
+    apart = sorted((rest[c.name].translation - rest[wrist.name].translation).length for c in wrist.children)
+    if apart[0] > apart[-1] * .6:      # this hand has no thumb bone (her left one): the nearest finger is a finger
+        thumb = None
+    for first in wrist.children:
+        b, i, done = first, 0, Quaternion()
+        while b is not None:
+            own = rest[b.name].to_quaternion()
+            if first == thumb:
+                q = done.inverted() @ (own @ Vector((0, 1, 0))).rotation_difference(Vector(how['thumb'][min(i, 2)]).normalized())
+                done = done @ q
+            else:
+                q = Quaternion(Vector((0, 0, sign)), math.radians(how['fingers'][min(i, 2)]))
+                if i == 0:
+                    q = Quaternion(Vector((1, 0, 0)), math.radians(-sign * how['side'])) @ q
+            b.rotation_quaternion = b.rotation_quaternion.slerp(own.inverted() @ q @ own, share)
+            b, i = (b.children[0] if b.children else None), i + 1
+
+
 # ---------------------------------------------------------------- style choreography (filled in per style below)
-def guard_hands(right, left):
-    if STYLE == 'fist':
-        return Vector((.09, .045, .085)), Vector((.09, -.045, .095))       # fists covering the chin
-    if STYLE == 'kick':
-        return Vector((.1, .05, .02)), Vector((.1, -.05, .02))
-    return Vector((.15, -.065, -.01)), Vector((.15, .045, -.015))
-
-
 def melee(name, t, body, feet, right, left, axis):
     return STYLE_MELEE[STYLE](name, t, body, feet, right, left, axis)
 
@@ -895,6 +970,11 @@ STYLE_MELEE = {'fist': fist_melee, 'swordshield': swordshield_melee, 'gun': gun_
 STYLE_SKILL = {'fist': fist_skill, 'swordshield': sword_skill, 'gun': gun_skill, 'kick': kick_skill, 'staff': sword_skill}
 
 # ---------------------------------------------------------------- weapons, bound to the wrist like the pirate's cutlass
+def palm_of(side):
+    hand, knuckles = pb[side['wrist'].name], [pb[c.name].head for c in side['wrist'].children]
+    return hand.head + (sum(knuckles, Vector()) / len(knuckles) - hand.head) * .55
+
+
 def build_weapons():
     """Rigid props skinned 100% to a bone, bind coordinates computed from the posed t=0 idle, so they cannot drift off
     the hand. Everything is positioned in POSED space and converted back to bind space."""
@@ -994,6 +1074,7 @@ def build_weapons():
                 faces.append((l * ring + i, l * ring + k, (l + 1) * ring + k, (l + 1) * ring + i))
                 face_mats.append(layers[l + 1][2])
         bind = rest[fore.name] @ pf.matrix.inverted()
+        hand_ready['shield'] = pf.matrix.to_quaternion().inverted() @ out
         ob = finish('TripoBuckler', [bind @ v for v in verts], faces, face_mats,
                     [('Shield', (.16, .30, .66, 1), .3), ('ShieldRim', (.95, .72, .2, 1), .8)], fore)
         for poly in ob.data.polygons:
@@ -1014,6 +1095,9 @@ pose('idle', 0)
 if HAS_WEAPON:      # the hand the prop is bound to; the knockdown clips aim the prop itself from here
     hand_ready['bound'] = pb[RIGHT['wrist'].name].matrix.to_quaternion().copy()
 WEAPONS = build_weapons()
+if SPEC['weapon'] == 'staff':      # where the shaft runs, seen from the wrist: the off hand finds it with these when it rides (tripo_guard.py)
+    _q = hand_ready['bound'].inverted()
+    hand_ready['shaft'], hand_ready['grip'] = _q @ HOLD_AXIS[0], _q @ (palm_of(RIGHT) - pb[RIGHT['wrist'].name].head)
 
 
 # ---------------------------------------------------------------- ultimates
@@ -1123,7 +1207,7 @@ def apply_stretch(name, t):
     if not SPEC.get('stretch'):
         return []
     arm_bones = [RIGHT['upper'].name, RIGHT['fore'].name, RIGHT['wrist'].name]
-    s = cr([(0, 1.0), (.23, 1.0), (.36, 1.5), (.41, 2.0), (.6, 1.9), (.82, 1.3), (1, 1.0)], t) if name == 'heavy' else cr([(0, 1.0), (.79, 1.0), (.82, 2.3), (.9, 2.1), (.97, 1.2), (1, 1.0)], t) if name == 'ult' else 1.0
+    s = cr([(0, 1.0), (.23, 1.0), (.36, 1.95), (.41, 2.18), (.6, 1.75), (.82, 1.25), (1, 1.0)], t) if name == 'heavy' else cr([(0, 1.0), (.79, 1.0), (.82, 2.3), (.9, 2.1), (.97, 1.2), (1, 1.0)], t) if name == 'ult' else 1.0
     own = tripo_ults.stretch(name, t, STYLE)
     s = s if own is None else own
     for n in arm_bones[:2]:
@@ -1136,6 +1220,7 @@ def apply_stretch(name, t):
 DURATIONS.update(tripo_combat.CLIPS)
 DURATIONS.update(tripo_gait.CLIPS)
 DURATIONS.update(tripo_flinch.CLIPS)
+DURATIONS.update(tripo_guard.CLIPS)
 DURATIONS.update(tripo_down.CLIPS)
 DURATIONS.update(tripo_throws.CLIPS)
 DURATIONS.update(tripo_ults.clips(STYLE))

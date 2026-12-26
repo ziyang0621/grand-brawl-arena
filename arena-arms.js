@@ -3,6 +3,8 @@
 // keeps the wrist weights, material slots and parent used by throws and VFX.
 import * as T from './vendor/three.module.js';
 import {mergeGeometries} from './vendor/addons/BufferGeometryUtils.js';
+// The place of the guardian's buckler on his forearm, measured on the model: centre in the frame of the bone, and the turn from +z to its face.
+export const BUCKLER={bone:'bone_32',at:[-.0572,.0863,-.0445],turn:[-.0068,-.8989,0,.4382],radius:.111};
 const V=T.Vector3,cache=new WeakMap(),gold='#ffc146',brass='#aa5421',light='#fff2a0',dark='#262035';
 
 function frame(source,name){

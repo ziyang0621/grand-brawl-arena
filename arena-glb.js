@@ -47,7 +47,7 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
 
   const mixer=new THREE.AnimationMixer(root),actions={};
   for(const clip of model.clips)actions[clip.name]=mixer.clipAction(clip);
-  let current=null;
+  let current=null,fadeLeft=0,span=0;const mix=new Map();   // mix: every clip that was showing at the last switch, and how strongly
   const bones={};root.traverse(o=>{if(o.isBone)bones[o.name]=o;});
   return {root,mixer,actions,bones,get current(){return current;},
     play(name,{fade=.15,loop=true,speed=1,restart=false}={}){
@@ -56,16 +56,21 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
       if(current&&current!==next){next.crossFadeFrom(current,fade,false);}
       next.play();current=next;return next;
     },
-    // Pose-driven playback: the game decides which clip and what time (from its own state), the mixer only blends between them.
+    // Pose-driven playback: the game decides which clip and what time (from its own state), the mixer only blends between them. A blend starts from
+    // the weights the clips really have: three's crossFadeFrom starts at full weight, and a third clip coming in before a fade was over made him snap.
     set(name,time,{fade=.12}={}){
       const next=actions[name];if(!next)return;
-      if(next!==current){next.reset();next.play();next.paused=true;if(current)next.crossFadeFrom(current,fade,false);current=next;}
+      if(next!==current){
+        mix.clear();if(current)for(const a of Object.values(actions))if(a.isScheduled())mix.set(a,a.enabled?a.getEffectiveWeight():0);
+        const had=mix.get(next)||0;next.reset();next.play();next.paused=true;mix.set(next,had);next.setEffectiveWeight(current?had:1);span=fadeLeft=current?Math.max(fade,1e-4):0;current=next;
+      }
       next.paused=true;next.time=Math.max(0,Math.min(time,next.getClip().duration));
     },
     // Hard switch for scripted sequences (cinematics): this clip at this time, at full weight, now. No cross-fade, so it also works with mixer.update(0).
     pose(name,time){
       const next=actions[name];if(!next)return false;
-      if(next!==current){for(const a of Object.values(actions))if(a!==next)a.stop();next.reset();next.play();current=next;}
+      fadeLeft=0;for(const a of Object.values(actions))if(a!==next&&a.isScheduled())a.stop();   // also when this very clip was still fading in
+      if(next!==current){next.reset();next.play();current=next;}
       next.enabled=true;next.setEffectiveWeight(1);next.paused=true;next.time=Math.max(0,Math.min(time,next.getClip().duration));mixer.update(0);return true;
     },
     // Expression keys: blink squint open shut wide grit angry sad up (0..1). Values ease towards their targets.
@@ -75,7 +80,11 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
         for(const m of morphMeshes){const i=m.morphTargetDictionary[key];if(i!==undefined)m.morphTargetInfluences[i]=face[key];}
       }
     },
-    update(dt){mixer.update(dt);}};
+    update(dt){
+      if(fadeLeft>0){fadeLeft=Math.max(0,fadeLeft-dt);const k=1-fadeLeft/span;
+        for(const [a,w] of mix)if(a===current)a.setEffectiveWeight(w+(1-w)*k);else if(k<1)a.setEffectiveWeight(w*(1-k));else a.stop();}
+      mixer.update(dt);
+    }};
 }
 
 // Long axis of a mesh's rest-pose vertices (power iteration on the covariance), used to line weapon effects up with the blade / barrel / staff.

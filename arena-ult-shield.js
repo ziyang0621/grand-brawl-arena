@@ -3,6 +3,7 @@
 // leaps after it. He catches it in the sky, one breath of silence, and comes down with it like a meteor: the ground breaks and the sea comes up.
 // The story is told in seconds (sec); k only carries it. Everything is a pure function of the plan g and k, so Node can walk through it.
 import {EDGE} from './arena-core.js';
+import {BUCKLER} from './arena-arms.js';
 
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,smooth=t=>{t=clamp(t);return t*t*(3-2*t);},at=(s,a,b)=>clamp((s-a)/(b-a)),PI=Math.PI;
 const mix=(a,b,t)=>({x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t)}),add=(p,d,n=1,y=0)=>({x:p.x+d.x*n,y:p.y+(d.y||0)*n+y,z:p.z+d.z*n});
@@ -115,10 +116,9 @@ export default {
 // ======================================================================== drawing
 const BLUE='#1f8fff',DEEP='#0a3fb0',FOAM='#eafcff',AQUA='#4fd8ff',GOLD='#ffc83a',PAPER='#fff6cf';
 // The toolbox's table of hands does not fit this skeleton (its arms are called bone_NN), so the film looks them up itself.
-const BONE={shieldHand:'bone_33',swordHand:'tripo0_Left_Limb_5',forearm:'bone_32'};
+const BONE={shieldHand:'bone_33',swordHand:'tripo0_Left_Limb_5',forearm:BUCKLER.bone};
 function hand(m,name){const b=m?.glb?.bones?.[BONE[name]];if(!b){const p=m.root.position;return {x:p.x,y:p.y+1.6,z:p.z};}b.updateWorldMatrix(true,false);const e=b.matrixWorld.elements;return {x:e[12],y:e[13],z:e[14]};}
-// The place of his buckler on the forearm, measured on the model: centre in the frame of the bone, and the turn from +z to its face.
-const MOUNT={x:-.0572,y:.0863,z:-.0445,turn:[-.0068,-.8989,0,.4382]};
+const MOUNT={x:BUCKLER.at[0],y:BUCKLER.at[1],z:BUCKLER.at[2],turn:BUCKLER.turn};
 function wear(m,shield,size){
   const b=m?.glb?.bones?.[BONE.forearm];if(!b)return false;b.updateWorldMatrix(true,false);
   const e=b.matrixWorld.elements,{x,y,z}=MOUNT;shield.position.set(e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]);

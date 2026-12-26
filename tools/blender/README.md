@@ -62,7 +62,8 @@ The model test parses the exported GLB and checks four-way facing, hilt/wrist in
 **v127 running, reactions, throws.** Three more shared modules, each with `CLIPS` and `animate(...)`:
 
 - `tripo_gait.py`: `run`, `run_start`, `run_start_b`, `brake` (now 14 frames), `turn_skid`. The boots are settled on the deck from the real mesh. `DURATIONS` must take these after `tripo_combat`, which still says 10 for `brake`.
-- `tripo_flinch.py`: `flinch_high/low/left/right/back` (13), `stagger` (16), `guard_hit` (8).
+- `tripo_flinch.py`: `flinch_high/low/left/right/back` (13), `stagger` (16).
+- `tripo_guard.py`: how each style guards, one block per style in `STYLES`: `guard` (36, steps into the stance, then a loop from frame 12), `guard_hit` (8), `guard_heavy` (16), `guard_parry` (12), `guard_walk` (16). The frame marks are shared with `GUARD` in `arena-flinch.js`.
 - `tripo_throws.py`: `hold`, `hold_walk`, `throw_fwd`, `throw_high`, `held`, `flung`. The victim leaves on frame 10 (`BEAT`). `arena-throws.js` moves the whole bodies in step with these frames, so change both together.
 
 After both GLBs are written, `tripo_throws.slim` drops tracks that only repeat the rest pose, then `glb_share.share` stores equal samples once. Keep that order, with `share` last. `soften_at` in `tripo_specs.py` smooths skin weights around edges that tear in the listed frames (guardian coat).

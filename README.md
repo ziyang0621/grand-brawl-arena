@@ -22,7 +22,7 @@ Node.js 20+。`serve.js` 只公开**白名单**内的文件：新增 `.js` 模�
 
 本轮修正模型正面校准、转身轴心、手腕绑定的真实刀剑、双骨 IK 步态和按移动距离播放动画。原始 GLB、导出动画 GLB、可编辑 Blender 文件及重建脚本均随仓库保存。重建命令和修改注意事项见 `tools/blender/README.md`，详细根因见 `PROGRESS.md` 的 Tripo 历史记录。已完成模型数据检查与 Blender 离线画面检查；网页实玩、手机及双端联机视觉效果仍需人工验收。
 
-每个角色的 J（连击）和 U（重击）是不同招式：红帆 U 弓步突刺，铁拳 U 上勾拳，灶火 U 旋风腿（整个模型旋转一圈），蓝潮 U 盾剑重砸、移动+J 盾冲。红帆的外套由脚本把贴图里的蓝色转成红色。其余角色由 `tools/blender/animate_tripo_char.py <角色>` 生成，配置在 `tools/blender/tripo_specs.py`。
+每个角色的 J（连击）和 U（重击）是不同招式：红帆 U 前斩并放出贴地剑风，铁拳 U 手臂拉长的火箭拳，灶火 U 旋风腿（离地转三圈），蓝潮 U 扔出会飞回的盾、移动+J 盾冲。红帆的外套由脚本把贴图里的蓝色转成红色。其余角色由 `tools/blender/animate_tripo_char.py <角色>` 生成，配置在 `tools/blender/tripo_specs.py`。
 
 注意：`serve.js` 将 `/models/tripo-pirate.glb` 映射到实际的 `models/tripo-pirate-animated.glb`。若使用纯静态托管，需要配置同样的映射或同步修改游戏和检视页的资源 URL；仅推送 GitHub 不会自动发布网页。
 
@@ -101,7 +101,7 @@ Node.js 20+。`serve.js` 只公开**白名单**内的文件：新增 `.js` 模�
 | `arena-posing.js` | 游戏与检视页共用的待战/战斗姿势：蓄力/命中/收招、腰肩发力、肘膝弯曲、持枪/盾牌方向；只改渲染骨骼，不写战斗状态 |
 | `character-study.html` | 本机人物检视页：正侧背面、表情/脸部贴图；普攻/移动攻击/重击的三个动作阶段，以及格挡/举起/必杀姿势 |
 | `arena-face.js` | 头部与脸：雕刻头形、Canvas 画的表情贴图（只在状态变化时重画）、一缕缕头发、每人眼型 / 眉 / 鼻 / 标志 |
-| `arena-guards.js` | 每个角色独有的防御造型 |
+| `arena-guards.js` | 防守时贴在武器和手脚上的光效，以及旧方块模型的防御造型 |
 | `arena-stage.js` | 场地的三维布景构建 |
 | `arena-pieces.js` | 可破坏布景的几何与倒塌 |
 | `arena-clouds.js` | 毒 / 病毒 / 冰冻地面效果 |
@@ -137,7 +137,7 @@ Node.js 20+。`serve.js` 只公开**白名单**内的文件：新增 `.js` 模�
 2. 模拟必须确定性（联机靠房主权威 + 快照）：新增角色字段要考虑快照同步和 `nextRound` 重置（曾因 `nextRound` 丢掉 `team` 导致第二回合 CPU 站着不动，已有回归测试）。
 3. 改程序化角色骨架（`limbs()`、`weaponMount()`）后，攻击 / 必杀 / 防御姿势都要目检：`arena-posing.js` 设置肩肘/膝关节，`animateFighter` 完成状态动画后调用 `syncSurface` 同步蒙皮；不要把出招时的肘膝统一归零。
 4. 程序化角色动画包含走路 / 奔跑的膝肘弯曲、空中分相姿势（起跳拉伸 → 上升抬膝 → 最高点蜷身展臂 → 下落备战）、二段跳蹬空、落地屈膝，都在 `animateFighter` 中，用指数平滑（`m.air`）避免突变。
-5. 平衡测试（`tests/balance.test.js`）：6 角色单挑胜率约 39–64%（v127，5 个种子平均，火哨和云雀偏强），乱斗约 19–32%；改数值后要重跑。
+5. 平衡测试（`tests/balance.test.js`）：6 角色电脑单挑胜率约 46–54%（v129，普通难度，每人 600 局），乱斗约 22–30%；改数值后要重跑。
 6. 用 `?debug=1` 和仓库内的 `tools/shoot.mjs` 做 Chrome 截图验证。参数见 [HANDOFF.md](HANDOFF.md)。
 7. 不要用真实《海贼王》角色 / 素材；风格参考可以，角色必须原创。
 

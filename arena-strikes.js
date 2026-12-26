@@ -113,7 +113,7 @@ export function swing(scene,effects,state,p,quiet){
   scene.add(m);
   const spin=p.char==='cook'&&p.attackType==='heavy';
   const life=quiet?.12:spin?.41:.23;
-  effects.push({m,life,max:life,stroke:true,spin:spin&&!quiet,op:quiet?.5:1});
+  effects.push({m,life,max:life,stroke:true,owner:p.id,spin:spin&&!quiet,op:quiet?.5:1});
 }
 
 // A single effect for the actual hard freeze event. Frost slow alone

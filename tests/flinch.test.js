@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import * as THREE from '../vendor/three.module.js';
 import {GLTFLoader} from '../vendor/addons/GLTFLoader.js';
 import {instantiate} from '../arena-glb.js';
-import {TRIPO_CHARS,configureTripo} from '../arena-tripo.js';
+import {TRIPO_CHARS,configureTripo,tripoStride} from '../arena-tripo.js';
 import {STEP,createWorld,step,attack,heavy,grab} from '../arena-core.js';
 import {CHARACTER_IDS} from '../arena-roster.js';
-import {FLINCH,hitReaction,flinchPose,guardJolt} from '../arena-flinch.js';
+import {updateGuard,wearGuard,disposeGuard} from '../arena-guards.js';
+import {FLINCH,GUARD,hitReaction,flinchPose,guardPose} from '../arena-flinch.js';
 
 const ANSWERS=['high','low','left','right','back','stagger'];
 const duel=(a='swordsman',b='guardian')=>{const w=createWorld({chars:[a,b]});w.training=true;w.crates=[];w.pieces=[];const [p,q]=w.fighters;Object.assign(p,{x:0,z:3,fx:1,fz:0});Object.assign(q,{x:1.6,z:3,fx:-1,fz:0});return {w,p,q};};
@@ -97,13 +98,35 @@ test('an online guest with 20 snapshots a second sees the same reaction',()=>{
   for(let t=0;t<.8;t+=1/60){step(w,{});step(w,{});if(n++%3===0)snap=structuredClone(q);const d=flinchPose(s,snap,{dt:1/60,frozen:w.hitStop>0});if(d)seq.push(d.frame);}
   assert.equal(seq[0],FLINCH.extreme);assert.ok(seq.at(-1)>FLINCH.last-1);for(let i=1;i<seq.length;i++)assert.ok(seq[i]-seq[i-1]<1.05&&seq[i]-seq[i-1]>-.7,'step '+(seq[i]-seq[i-1]));
 });
-test('a blow on the guard jolts it, once per blow, and never while he strikes back',()=>{
-  const p={hp:90,hurtKind:'guard',hurtTime:.16,blocking:true,knocked:0,grabbedBy:null,attackTime:0,skillTime:0,dodgeTime:0},s={};
-  assert.equal(guardJolt(s,p,{dt:1/60}),FLINCH.extreme);for(let i=0;i<5;i++)assert.equal(guardJolt(s,p,{dt:1/60,frozen:true}),FLINCH.extreme);
-  const seq=[];for(let i=0;i<20;i++){p.hurtTime=Math.max(0,p.hurtTime-1/60);seq.push(guardJolt(s,p,{dt:1/60}));}
-  const end=seq.indexOf(null);assert.ok(end>8&&end<14&&seq.slice(end).every(f=>f===null));for(let i=1;i<end;i++)assert.ok(seq[i]>seq[i-1]);
-  p.hurtTime=.16;assert.equal(guardJolt(s,p,{dt:1/60}),FLINCH.extreme);assert.equal(guardJolt(s,{...p,attackTime:.2},{dt:1/60}),null);
-  assert.equal(guardJolt({},{...p,hurtKind:'light'},{dt:1/60}),null);
+const guarding=()=>({hp:90,hurtKind:'guard',hurtTime:0,blocking:true,knocked:0,grabbedBy:null,attackTime:0,skillTime:0,dodgeTime:0});
+const blocked=(p,lost)=>{p.hp-=lost;p.hurtTime=.16;},pass=(s,p,seconds,extra={})=>{const seq=[];for(let t=0;t<seconds;t+=1/60){p.hurtTime=Math.max(0,p.hurtTime-1/60);seq.push(guardPose(s,p,{dt:1/60,...extra}));}return seq;};
+test('a blow on the guard shows once per blow, light or heavy by what it cost, and never while he strikes back',()=>{
+  for(const [lost,clip,last] of [[2,'guard_hit',8],[GUARD.heavy,'guard_heavy',16]]){
+    const p=guarding(),s={};assert.equal(guardPose(s,p,{dt:1/60}).clip,null);
+    blocked(p,lost);const first=guardPose(s,p,{dt:1/60});assert.deepEqual([first.clip,first.frame,first.fresh],[clip,GUARD.peak,true]);
+    for(let i=0;i<5;i++){const f=guardPose(s,p,{dt:1/60,frozen:true});assert.deepEqual([f.clip,f.frame,f.fresh],[clip,GUARD.peak,false],'the freeze holds the extreme pose');}
+    const seq=pass(s,p,.8),end=seq.findIndex(f=>!f.clip);assert.ok(end>8&&end<36&&seq.slice(end).every(f=>!f.clip),clip+' ends '+end);
+    for(let i=1;i<end;i++)assert.ok(seq[i].frame>=seq[i-1].frame);assert.ok(seq[end-1].frame>last-1,'plays to the end');
+    blocked(p,2);assert.equal(guardPose(s,p,{dt:1/60}).frame,GUARD.peak,'the next blow starts again');
+    assert.equal(guardPose(s,{...p,attackTime:.2},{dt:1/60}).clip,null);
+  }
+  const p=guarding();p.hurtKind='light';const s={};guardPose(s,p);blocked(p,9);assert.equal(guardPose(s,p,{dt:1/60}).clip,null);
+});
+test('a heavy blow drives him back over the deck and he comes back; a perfect guard goes forward; with no floor behind him he stays',()=>{
+  const slides=(set,extra)=>{const p=guarding(),s={};guardPose(s,p);set(p);const all=[guardPose(s,p,{dt:1/60,...extra,parried:Boolean(extra?.parried)}),...pass(s,p,.9,{...extra,parried:false})].map(f=>f.slide);
+    for(let i=1;i<all.length;i++)assert.ok(Math.abs(all[i]-all[i-1])<.13,'never jumps');assert.ok(Math.abs(all.at(-1))<.001,'home again');return all;};
+  assert.ok(Math.max(...slides(p=>blocked(p,5)))>.45);assert.ok(Math.max(...slides(p=>blocked(p,1)))<.15);
+  assert.ok(Math.min(...slides(()=>{},{parried:true}))<-.2);assert.equal(Math.max(...slides(p=>blocked(p,5),{room:false})),0);
+  // An answer cuts the reaction short: the body is back under him within a tenth of a second or two.
+  const p=guarding(),s={};guardPose(s,p);blocked(p,5);pass(s,p,.15);p.attackTime=.3;const back=pass(s,p,.25);assert.ok(back.every(f=>!f.clip)&&Math.abs(back.at(-1).slide)<.001);
+});
+
+test('whoever lets go of R and walks or jumps off leaves the stance at once',()=>{
+  for(const [set,parried] of [[p=>blocked(p,5),false],[()=>{},true]])for(const away of [{vx:4,vz:0},{grounded:false}]){
+    const p={...guarding(),grounded:true,vx:0,vz:0},s={};guardPose(s,p);set(p);assert.ok(guardPose(s,p,{dt:1/60,parried}).clip);
+    assert.ok(pass(s,p,.05).at(-1).clip,'still in it while R is down');Object.assign(p,away,{blocking:false});assert.equal(guardPose(s,p,{dt:1/60}).clip,null);
+  }
+  const p={...guarding(),blocking:false,grounded:true,vx:0,vz:0},s={};guardPose(s,p);guardPose(s,p,{dt:1/60,parried:true});assert.ok(pass(s,p,.2).at(-1).clip,'standing still he plays the thrust to its end');
 });
 
 const file=(id,lite)=>new URL('../models/tripo-'+(id==='swordsman'?'pirate':id)+'-animated'+(lite?'-lite':'')+'.glb',import.meta.url);
@@ -116,7 +139,7 @@ async function load(id,lite){
   const parsed=await new Promise((res,rej)=>new GLTFLoader().parse(buffer.buffer.slice(buffer.byteOffset,buffer.byteOffset+buffer.byteLength),'',res,rej));
   const g=instantiate({scene:parsed.scene,clips:parsed.animations},{ink:0,preserveMaterials:true});configureTripo(g,TRIPO_CHARS[id]);return g;
 }
-const CLIPS={flinch_high:FLINCH.last,flinch_low:FLINCH.last,flinch_left:FLINCH.last,flinch_right:FLINCH.last,flinch_back:FLINCH.last,stagger:FLINCH.stagger,guard_hit:FLINCH.guard};
+const CLIPS={flinch_high:FLINCH.last,flinch_low:FLINCH.last,flinch_left:FLINCH.last,flinch_right:FLINCH.last,flinch_back:FLINCH.last,stagger:FLINCH.stagger,guard_hit:8,guard_heavy:16,guard_parry:12};
 for(const id of Object.keys(TRIPO_CHARS))test(id+' shows where he was struck, with his boots on the deck',async()=>{
   const lite=await load(id,true),g=await load(id,false),body=g.tripoSway.body,n=body.geometry.attributes.position.count,v=new THREE.Vector3();
   for(const [c,f] of Object.entries(CLIPS)){assert.ok(lite.actions[c],'lite '+c);assert.ok(Math.abs(g.actions[c].getClip().duration-f/24)<.001,c);}
@@ -130,7 +153,7 @@ for(const id of Object.keys(TRIPO_CHARS))test(id+' shows where he was struck, wi
   assert.ok(left.x>idle.x+.25&&right.x<idle.x-.25,`sides ${(left.x-idle.x).toFixed(2)} ${(right.x-idle.x).toFixed(2)}`);
   assert.ok(back.z>idle.z+.3,`back: thrown forward ${(back.z-idle.z).toFixed(2)}`);
   for(const [clip,last] of Object.entries(CLIPS)){
-    const home=at(clip==='guard_hit'?'guard':'idle',0);const end=at(clip,last);assert.ok(Math.hypot(end.x-home.x,end.y-home.y,end.z-home.z)<.16,clip+' ends in the stance');
+    const home=at(...(/^guard/.test(clip)?['guard',GUARD.loop]:['idle',0]));const end=at(clip,last);assert.ok(Math.hypot(end.x-home.x,end.y-home.y,end.z-home.z)<.16,`${clip} ends in the stance: ${['x','y','z'].map(k=>(end[k]-home[k]).toFixed(2))}`);
     for(let f=0;f<=last;f++){const p=at(clip,f);assert.ok(p.low>Math.min(idle.low,home.low)-.12&&p.low<idle.low+.12,`${clip} ${f} soles ${(p.low-idle.low).toFixed(2)}`);}
   }
   // Limbs swing, they never flip.
@@ -142,4 +165,35 @@ for(const id of Object.keys(TRIPO_CHARS))test(id+' shows where he was struck, wi
   g.root.traverse(o=>{if(!o.isSkinnedMesh||!/^Tripo(Cutlass|Pistol|Staff|Buckler)/.test(o.name))return;
     for(const [clip,last] of Object.entries(CLIPS))for(let f=2;f<=last;f+=1.5){g.pose(clip,f/24);g.root.updateMatrixWorld(true);o.skeleton.update();let lo=9;
       for(let i=0;i<o.geometry.attributes.position.count;i+=3){o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);lo=Math.min(lo,v.y);}assert.ok(lo>idle.low-.06,`${o.name} ${clip} ${f}: ${(lo-idle.low).toFixed(2)}`);}});
+});
+// Everybody braces in a way of his own (tools/blender/tripo_guard.py): the hips drop, the boots stand apart along the line of the fight and what he guards
+// with is held in both hands. The cook has one leg up instead. In guard_walk a boot on the deck goes back as fast as the body goes forward.
+test('the light on the guard hangs on every scanned fighter: out of sight at first, faint while he holds, bright at a blow, gone again',async()=>{
+  for(const id of Object.keys(TRIPO_CHARS)){
+    const g=await load(id,true),guard={pose:id,on:0,flash:0,parts:{},root:new THREE.Group()},body=new THREE.Group();body.add(g.root);g.pose('guard',.5);body.updateMatrixWorld(true);wearGuard(guard,g);
+    assert.ok(guard.worn,id+' has a light of his own');let on=guard.worn.group.parent;while(on&&on!==body)on=on.parent;assert.equal(on,body,id+' wears it');assert.equal(guard.root.visible,false,id+' holds up no prop');
+    const lit=()=>guard.worn.group.visible?guard.worn.lights.filter(m=>m.visible).reduce((n,m)=>n+m.material.opacity,0):0;
+    assert.equal(lit(),0,id);for(let i=0;i<40;i++)updateGuard(guard,true,i/60,1/60);const held=lit();
+    updateGuard(guard,true,.7,1/60,'heavy');const struck=lit();assert.ok(held>0&&struck>held*1.5,`${id} held ${held.toFixed(2)}, struck ${struck.toFixed(2)}`);
+    assert.ok(guard.worn.lights.every(m=>m.visible===m.material.opacity>.01),id+' draws nothing unseen');
+    for(let i=0;i<120;i++)updateGuard(guard,false,1+i/60,1/60);assert.equal(lit(),0,id+' lets go');disposeGuard(guard);
+  }
+});
+const BOTH={swordsman:['TripoCutlass','tripo0_Left_Limb_2',.24],gunner:['TripoPistol','tripo0_Left_Limb_2',.24],stormcaller:['TripoStaff','bone_40',.34]};
+for(const id of Object.keys(TRIPO_CHARS))test(id+' guards braced, in a stance that can be held for ever, and steps instead of sliding in it',async()=>{
+  const g=await load(id,true),body=g.tripoSway.body,limbs=body.skeleton.bones,v=new THREE.Vector3(),where=b=>b.getWorldPosition(new THREE.Vector3());
+  const pose=(clip,f)=>{g.pose(clip,f/24);g.root.updateMatrixWorld(true);body.skeleton.update();},skin=(o=body,step=2)=>{const all=[];for(let i=0;i<o.geometry.attributes.position.count;i+=step)all.push(o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld).clone());return all;};
+  const head=limbs.find(b=>b.name.endsWith(TRIPO_CHARS[id].look.head));pose('idle',0);
+  const stand=where(head).y,deck=Math.min(...skin().map(p=>p.y)),toe=()=>Math.max(...skin().filter(p=>p.y<deck+.1).map(p=>p.z)),apart=()=>{const z=skin().filter(p=>p.y<deck+.16).map(p=>p.z);return Math.max(...z)-Math.min(...z);};
+  pose('guard',GUARD.loop);assert.ok(where(head).y<stand-.4,`he sinks ${(stand-where(head).y).toFixed(2)}`);
+  if(id==='cook')assert.ok(apart()<.8,'one foot down');else assert.ok(apart()>1.6,`boots apart ${apart().toFixed(2)}`);
+  if(BOTH[id]){let weapon;g.root.traverse(o=>{if(o.isSkinnedMesh&&o.name.startsWith(BOTH[id][0]))weapon??=o;});const steel=skin(weapon,1);let near=9;
+    limbs.find(b=>b.name.endsWith(BOTH[id][1])).traverse(b=>{near=Math.min(near,...steel.map(p=>p.distanceTo(where(b))));});assert.ok(near<BOTH[id][2],`off hand ${near.toFixed(2)} from the weapon`);}
+  // Shield and fists are up before the chest and ahead of the head, not hanging at his side.
+  const ARMS={guardian:['bone_33'],brawler:['tripo0_Left_Limb_3','tripo0_Right_Limb_3']}[id]||[],bone=n=>limbs.find(b=>b.name===n),up=n=>where(bone(n)).y-where(head).y;
+  for(const n of ARMS){assert.ok(up(n)>-.6,`${n} ${up(n).toFixed(2)} below his head`);const out=where(bone(n)).z-where(head).z;assert.ok(out>.05,`${n} ${out.toFixed(2)} ahead of his head`);}
+  const same=(a,b)=>{pose(...a);const one=limbs.map(where);pose(...b);limbs.forEach((o,i)=>assert.ok(where(o).distanceTo(one[i])<.02,`${a} is not ${b}: ${o.name}`));},stance=['guard',GUARD.loop];
+  same(['guard',GUARD.last],stance);same(['guard_hit',8],stance);same(['guard_heavy',16],stance);same(['guard_parry',12],stance);same(['guard_walk',0],['guard_walk',16]);
+  const pace=tripoStride(TRIPO_CHARS[id]).guard_walk/16;pose('guard_walk',1);let was=toe();
+  for(let f=2;f<=7;f++){pose('guard_walk',f);const now=toe();assert.ok(Math.abs(was-now-pace)<.02,`frame ${f}: the boot goes ${(was-now).toFixed(3)}, the body ${pace.toFixed(3)}`);was=now;}
 });

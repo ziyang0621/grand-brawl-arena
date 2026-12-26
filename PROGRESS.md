@@ -2,16 +2,16 @@
 
 这是一款使用 Three.js 制作的网页版 3D 乱斗游戏原型，目标是做出类似《One Piece Grand Battle》风格的港口竞技场：角色可以移动、跳跃、攻击、格挡、抓取、投摔、使用道具，并支持朋友通过房间码联机。
 
-## 当前进度 · v128 · 2026-12-25
+## 当前进度 · v129 · 2026-12-26
 
-**从 [HANDOFF.md](HANDOFF.md) 开始接手。** 使用 `~/grand-brawl-arena` 下的 `touch-controls` 分支。v115 至 v127 已提交并推送，v128 见交接说明。
+**从 [HANDOFF.md](HANDOFF.md) 开始接手。** 使用 `~/grand-brawl-arena` 下的 `touch-controls` 分支。v115 至 v128 已提交并推送，v129 见交接说明。
 
 - [打开选人页](http://127.0.0.1:4192/three-preview.html?tripo=1&v=123) · [直接练习奥义](http://127.0.0.1:4192/three-preview.html?tripo=1&v=123&practice=items) · [操作与模式](README.md) · [模型重建](tools/blender/README.md)
 - 若本机服务没有运行，在项目根目录执行 `PORT=4192 npm start`。六个原创角色、三张地图，支持单挑、三命、四人乱斗、2v2、悬赏航线和练习。PeerJS 联机限双人对战，房主负责模拟。
-- 最近完成的是六人全新的三级奥义和奥义录像（v128）。放完奥义按 V 可以生成视频。满气练习：选好角色和地图后按 P，按住 R 再按 L 放终极奥义。打空也能在冷却结束后回满三格气。H 打开全部按键。
+- 最近完成的是六人各自的防守架势和角色平衡（v129），以及六人全新的三级奥义和奥义录像（v128）。放完奥义按 V 可以生成视频。满气练习：选好角色和地图后按 P，按住 R 再按 L 放终极奥义。打空也能在冷却结束后回满三格气。H 打开全部按键。
 - 验证记录见 [交接说明](HANDOFF.md)。接下来优先在两台设备上验证联机，并用实体手柄和手机复核输入。以下为历史日志，旧版本号、链接和测试数字仅记录当时状态。
 
-### v115 至 v128 进度索引
+### v115 至 v129 进度索引
 
 | 版本 | 已完成 | 主要代码 |
 | --- | --- | --- |
@@ -26,6 +26,7 @@
 | v126 | 六人完整的击倒动作：摔出、着地、躺地、起身，站立 KO 跪倒，躺地时间和起身无敌 | `arena-down.js`、`arena-core.js`、`tools/blender/tripo_down.py` |
 | v127 | 起跑、急停和转身，按方向受击，六人各自的奥义镜头、举人姿势和投法，投掷有出手时间 | `arena-gait.js`、`arena-flinch.js`、`arena-cine.js`、`arena-throws.js`、`tools/blender/tripo_gait.py`、`tripo_flinch.py`、`tripo_throws.py` |
 | v128 | 六人全新的三级奥义（远程冲刺、飞盾、长臂升龙拳、飞踢、舰炮、龙卷落雷），奥义录像导出竖屏、横屏、方形视频 | `arena-ult-*.js`、`arena-films.js`、`arena-fx.js`、`arena-tape.js`、`arena-studio.js`、`tools/blender/tripo_ults.py` |
+| v129 | 六人各自的防守架势、挡轻击、挡重击和精准格挡的反应，动作过渡不再跳帧，电脑真正挡住飞行道具，六人数值平衡 | `tools/blender/tripo_guard.py`、`arena-flinch.js`、`arena-guards.js`、`arena-glb.js`、`arena-core.js`、`arena-roster.js` |
 
 ## 历史记录 · 2026 年 10 月起
 

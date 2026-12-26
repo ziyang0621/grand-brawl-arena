@@ -1,8 +1,8 @@
 // Which way a struck fighter flinches, and how that reaction is played. No DOM, no THREE: the core asks hitReaction() on every clean hit and
 // stores the answer as plain JSON on the victim (flinch, flinchN, flinchX, flinchZ); the renderer turns that into a clip and a frame with
 // flinchPose(), so a guest who missed the hit event still sees the right one. The clips are baked by tools/blender/tripo_flinch.py.
-export const FLINCH={extreme:2,hold:5,last:13,stagger:16,guard:8};   // frame marks shared with tripo_flinch.py
-const HOLD=.11,RISE=.17,GUARD=.2;                                    // seconds: extreme pose, recovery, jolt behind the guard
+export const FLINCH={extreme:2,hold:5,last:13,stagger:16};   // frame marks shared with tripo_flinch.py
+const HOLD=.11,RISE=.17;                                              // seconds: extreme pose, recovery
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=x=>x*x*(3-2*x),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 // What each move does to a victim it meets from the front. left / right: thrown to the victim's OWN left / right (a swing from the attacker's
@@ -84,12 +84,28 @@ export function flinchPose(s,p,{dt=0,frozen=false,height=0}={}){
   return {clip:s.clip,frame:s.frame,fresh:hit,yaw:s.yaw*ease,push:[s.x*.13*ease,s.z*.13*ease],lower:smooth(clamp((.8-height)/.35,0,1))};
 }
 
-// A blocked blow: frame of `guard_hit`, or null. Read from the hurt timer, which every blocked blow sets again.
-export function guardJolt(s,p,{dt=0,frozen=false}={}){
-  const on=p.hp>0&&p.hurtKind==='guard'&&p.knocked<=0&&p.grabbedBy===null&&p.attackTime<=0&&!p.pendingSkill&&p.skillTime<=0&&p.dodgeTime<=0;
-  if(on&&p.hurtTime>(s.hurt??0)+.03)s.t=0;
-  else if(s.t!==undefined&&!frozen)s.t+=dt;
-  s.hurt=on?p.hurtTime:0;
-  if(!on||s.t===undefined||s.t>=GUARD||!p.blocking&&p.hurtTime<=0){s.t=undefined;return null;}
-  return FLINCH.extreme+(FLINCH.guard-FLINCH.extreme)*smooth(s.t/GUARD);
+// A blow on the guard: which clip of tripo_guard.py, its frame, and how far the body has been driven back over the deck (game units, minus = forward;
+// only the picture moves, the rules keep him where he is). Every blocked blow sets the hurt timer again; the health it cost tells a light from a heavy one,
+// so a guest who only gets snapshots sees the same. A perfect guard leaves no trace in the state: the caller passes the event on.
+export const GUARD={step:3,braced:6,loop:12,last:36,peak:2,hold:5,heavy:4};   // frame marks shared with tripo_guard.py; heavy: health lost through the guard
+const BLOWS={
+  guard_hit:  {marks:[[0,2],[.2,8]],slide:[[0,.10],[.2,0]]},
+  guard_heavy:{marks:[[0,2],[.13,5],[.32,10],[.54,16]],slide:[[0,.52],[.16,.52],[.40,0],[.54,0]]},
+  guard_parry:{marks:[[0,2],[.10,5],[.36,12]],slide:[[0,-.26],[.10,-.26],[.36,0]]},
+};
+const along=(keys,t)=>{let i=0;while(i<keys.length-2&&t>keys[i+1][0])i++;const [a,x]=keys[i],[b,y]=keys[i+1];return x+(y-x)*smooth(clamp((t-a)/(b-a),0,1));};
+export function guardPose(s,p,{dt=0,frozen=false,parried=false,room=true}={}){
+  const able=p.hp>0&&p.knocked<=0&&p.grabbedBy===null&&p.attackTime<=0&&!p.pendingSkill&&p.skillTime<=0&&p.dodgeTime<=0,on=able&&p.hurtKind==='guard';
+  const lost=(s.hp??p.hp)-p.hp;let fresh=false;
+  if(on&&p.hurtTime>(s.hurt??0)+.03){s.clip=lost>=GUARD.heavy?'guard_heavy':'guard_hit';s.t=0;fresh=true;}
+  else if(able&&parried){s.clip='guard_parry';s.t=0;fresh=true;}
+  else if(s.clip&&!frozen)s.t+=dt;
+  s.hurt=on?p.hurtTime:0;s.hp=p.hp;
+  // Once R is let go the controls win: whoever walks or jumps away does not stay in the stance.
+  const blow=BLOWS[s.clip];
+  if(blow&&(!able||s.t>=blow.marks.at(-1)[0]||!p.blocking&&(p.hurtTime<=0&&s.clip!=='guard_parry'||p.grounded===false||Math.hypot(p.vx||0,p.vz||0)>1)))s.clip=null;
+  // Back at once, forward again under his own power. Without room behind him he stays where he is.
+  const goal=s.clip&&room&&!frozen?along(BLOWS[s.clip].slide,s.t):s.clip&&frozen?s.slide||0:0,was=s.slide||0;
+  if(!frozen)s.slide=was+clamp(goal-was,-dt*(goal<0?6:3.2),dt*5);
+  return {clip:s.clip||null,frame:s.clip?along(BLOWS[s.clip].marks,s.t):0,fresh,slide:s.slide||0,speed:dt>0&&!frozen?((s.slide||0)-was)/dt:0};
 }

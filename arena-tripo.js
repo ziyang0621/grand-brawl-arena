@@ -23,13 +23,13 @@ const LEG=(r,reach,duty)=>({walk:{amp:.18*r,duty:.6},run:{amp:reach/2*r,duty}});
 // walk/run amplitudes come from tools/blender/animate_tripo_char.py (models/tripo-<id>-animated.json).
 export const TRIPO_CHARS={
   swordsman:{url:'models/tripo-pirate.glb',scale:3.7,hipX:-.19,...LEG(1,.48,.34),carryBottom:.44,look:{head:'Head_2',neck:'Head_1',neckShare:.45},sway:{hair:.45,cloth:.8}},
-  brawler:{url:'models/tripo-brawler-animated.glb',scale:3.4,hipX:.026,...LEG(.5545,.42,.27),carryBottom:.3,look:{head:'bone_5',neck:'bone_4',neckShare:.45},sway:{hair:.9,cloth:.7}},
+  brawler:{url:'models/tripo-brawler-animated.glb',scale:3.4,hipX:.026,...LEG(.5545,.42,.27),carryBottom:.3,look:{head:'bone_5',neck:'bone_4',neckShare:.45},sway:{hair:.9,cloth:.7,hairMax:.05}},
   guardian:{url:'models/tripo-guardian-animated.glb',scale:3.7,hipX:-.007,...LEG(1.0334,.43,.36),carryBottom:.52,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:.8,cloth:1.2}},
   gunner:{url:'models/tripo-gunner-animated.glb',scale:3.5,hipX:.061,...LEG(.8436,.48,.34),carryBottom:.4,look:{head:'Head_3',neck:'Head_2',neckShare:.45},sway:{hair:.7,cloth:.8}},
   cook:{url:'models/tripo-cook-animated.glb',scale:3.8,hipX:.014,...LEG(1.0986,.49,.32),carryBottom:.58,look:{head:'Head_0',neck:'Spine_1',neckShare:.2},sway:{hair:.6,cloth:.9}},
-  stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985,.43,.32),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9}},
+  stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985,.43,.32),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9,hairMax:.045}},
 };
-export function tripoStride(cfg){const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty;return {walk:w,carry_walk:w,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};}
+export function tripoStride(cfg){const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty;return {walk:w,carry_walk:w,guard_walk:cfg===TRIPO_CHARS.cook?2*.036*cfg.walk.amp/.18*cfg.scale/.5:2*.075*cfg.walk.amp/.18*cfg.scale/.6,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};}
 
 // Idle art direction, in upright actor coordinates. Rotate a chain in the
 // first frame's parent basis; apply the same offset to every quaternion key
@@ -152,6 +152,7 @@ export const tripoUrl=cfg=>TRIPO_LITE?cfg.url.replace(/(-animated)?\.glb$/,'-ani
 // Hair and loose cloth are moved in the vertex shader: the body mesh carries two weights per vertex (`_hair`, `_cloth`, painted by tools/blender/tripo_sway.py) and
 // a spring-damper 'follower' point trails each anchor (the head bone for hair, the root bone for cloth). Every vertex is pushed by (follower - anchor) x weight,
 // so hair streams behind a running fighter and swings on after a stop, a hit or a turn. The outline shell is patched the same way so the ink line follows.
+// `hairMax` in TRIPO_CHARS caps the swing for a head whose strands tear open (black gaps of the ink shell) when they are pushed further.
 const FOLLOW={hair:{k:150,c:14,max:.16,drag:.008},cloth:{k:90,c:10,max:.26,drag:.022}};
 function patchSway(material,uniforms,previous,portrait){
   material.onBeforeCompile=(shader,renderer)=>{
@@ -185,7 +186,7 @@ export function attachSway(g,cfg){
       shader.vertexShader='attribute float faceSkin;\n'+shader.vertexShader.replace(/normalize\(objectNormal\) \*/, 'normalize(objectNormal) * (1.0-1.35*faceSkin) *');
     });
     m.customProgramCacheKey=()=>'ink-face'+(oldKey||'');shell.material=m;}
-  g.tripoSway={body,eyeX:0,eyeY:0,uniforms,anchors:{hair:g.tripoLook.head,cloth:boneByName(g,'Root')},amp:{hair:cfg.sway?.hair??1,cloth:cfg.sway?.cloth??1},
+  g.tripoSway={body,eyeX:0,eyeY:0,uniforms,anchors:{hair:g.tripoLook.head,cloth:boneByName(g,'Root')},amp:{hair:cfg.sway?.hair??1,cloth:cfg.sway?.cloth??1},max:{hair:cfg.sway?.hairMax??FOLLOW.hair.max,cloth:FOLLOW.cloth.max},
     f:{hair:{p:new THREE.Vector3(),v:new THREE.Vector3(),on:false},cloth:{p:new THREE.Vector3(),v:new THREE.Vector3(),on:false}},tmp:new THREE.Vector3(),m3:new THREE.Matrix3(),inv:new THREE.Matrix4()};
 }
 export function updateSway(g,dt,time){
@@ -206,7 +207,7 @@ export function updateSway(g,dt,time){
     // the offset the vertices get (world units): the follower's lag, a slight lean against the motion, a little idle drift, capped
     const o=s.uniforms[kind].value;o.copy(f.p).sub(s.tmp).addScaledVector(f.av,-P.drag).multiplyScalar(s.amp[kind]);
     o.x+=Math.sin(time*2.1+(kind==='hair'?0:1.7))*.012*s.amp[kind];o.z+=Math.cos(time*1.7)*.012*s.amp[kind];
-    if(o.length()>P.max)o.setLength(P.max);
+    if(o.length()>s.max[kind])o.setLength(s.max[kind]);
     o.applyMatrix3(s.m3);
   }
 }

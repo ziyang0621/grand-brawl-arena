@@ -1028,7 +1028,7 @@ const isKiter=p=>{const h=characterOf(p).heavy;return Boolean(h?.melee===false&&
 export const CPU_LEVELS=[
   {name:'简单',shots:-1,guard:.10,keep:.35,parry:0,evade:.05,ult:.3,scramble:0,punish:0,will:.35,mash:.55,tech:.10,hop:.35,read:0,pace:1.5,rest:1.25,string:0,react:[9,18]},
   {name:'普通',shots:0,guard:.45,keep:.70,parry:.06,evade:.30,ult:.55,scramble:.45,punish:.3,will:.75,mash:.34,tech:.40,hop:.7,read:.08,pace:1,rest:1,string:0,react:[6,14]},
-  {name:'困难',shots:1,guard:.74,keep:.92,parry:.13,evade:.55,ult:.6,scramble:.95,punish:.55,will:1,mash:.2,tech:.75,hop:.95,read:.09,pace:.75,rest:.6,string:.45,react:[3,9]}
+  {name:'困难',shots:0,guard:.74,keep:.92,parry:.13,evade:.55,ult:.6,scramble:.95,punish:.55,will:1,mash:.2,tech:.75,hop:.95,read:.09,pace:.75,rest:.6,string:.45,react:[3,9]}
 ];
 const cpuLevel=(w,p)=>CPU_LEVELS[p.cpuLevel??w.cpuLevel]||CPU_LEVELS[1];
 const isCpu=(w,p)=>!w.online&&!w.training&&(p.id!==0||w.autoplay);
@@ -1040,6 +1040,8 @@ function swingReach(f){
   if(f.tech)return 3.9;
   return ({light:f.weapon==='sword'?3.3:2.5,dash:4.2,rush:3.8,grab:2.2,upper:2.9,shieldBash:3.6,slam:3.2,air:3})[f.attackType]??2.8;
 }
+// From how far its movement attack still arrives: a lunge from further away only stops the chaser on the spot.
+const lungeReach=p=>({dash:3.9,rush:3.5,shieldBash:3.3})[characterOf(p).moveAttack]??3.3;
 const breaksGuard=f=>['heavy','slam','shieldBash','grab'].includes(f.attackType)||f.attackType==='light'&&characterOf(f).jab?.breakGuard===f.combo;
 // A roll covers about 2.6 units: it must stay inside the arena and clear of open water and quicksand.
 function clearRoll(w,p,x,z){
@@ -1150,14 +1152,15 @@ function ai(w,p,q){
   const B=stageBounds(w);
   const d=distance(p,q);faceTarget(p,q);
   const isRanged=isKiter(p),foeKiter=isKiter(q),hv=characterOf(p).heavy||{},jReach=2.1;   // kiters (gunner, storm caller) fight with their ranged U; everyone else works the range between J and U
+  const thrower=Boolean(hv.projectile&&!hv.projectile.boomerang);   // a shield that turns back after a few steps is no reason to retreat to shooting distance
   // PS2 Grand Battle rhythm: engage -> reset to midrange / scramble for crates & items -> re-engage, instead of gluing chest-to-chest forever.
   // Against a ranged kiter who is already running away, melee fighters stay on them once they close the gap rather than backing into bullet range.
   if(q.knocked>0&&!p.sawKnock){p.sawKnock=true;if(!foeKiter&&d<5.5)p.breatherUntil=w.tick+Math.round((1.5+rnd(w)*1.1)*L.rest/STEP);}else if(q.knocked<=0)p.sawKnock=false;
   // Being pinned against a wall while retreating must not queue another retreat.
   if((p.breatherUntil||0)>w.tick)p.closeTicks=0;
-  else if(!foeKiter&&d<3.1&&Math.abs(p.y-q.y)<1.4&&q.hp>0){p.closeTicks=(p.closeTicks||0)+1;if(p.closeTicks>=210){p.closeTicks=0;p.breatherUntil=w.tick+Math.round(((hv.projectile?1.5:1.0)+rnd(w)*(hv.projectile?1.0:.5))*L.rest/STEP);}}
+  else if(!foeKiter&&d<3.1&&Math.abs(p.y-q.y)<1.4&&q.hp>0){p.closeTicks=(p.closeTicks||0)+1;if(p.closeTicks>=210){p.closeTicks=0;p.breatherUntil=w.tick+Math.round(((thrower?1.5:1.0)+rnd(w)*(thrower?1.0:.5))*L.rest/STEP);}}
   else p.closeTicks=Math.max(0,(p.closeTicks||0)-2);
-  if(!foeKiter&&p.combo===2&&p.attackConnected&&p.attackTime>0&&p.attackTime<.07&&!p.comboBacked){p.comboBacked=true;if(rnd(w)<(hv.projectile?.65:.45))p.breatherUntil=Math.max(p.breatherUntil||0,w.tick+Math.round(((hv.projectile?1.1:.8)+rnd(w)*.6)*L.rest/STEP));}
+  if(!foeKiter&&p.combo===2&&p.attackConnected&&p.attackTime>0&&p.attackTime<.07&&!p.comboBacked){p.comboBacked=true;if(rnd(w)<(thrower?.65:.45))p.breatherUntil=Math.max(p.breatherUntil||0,w.tick+Math.round(((thrower?1.1:.8)+rnd(w)*.6)*L.rest/STEP));}
   else if(p.attackTime<=0)p.comboBacked=false;
   const breather=p.y<.5&&(p.breatherUntil||0)>w.tick&&!q.pendingSkill;
   const hazards=[...w.clouds.filter(c=>c.life>0&&Math.abs(p.y+1-c.y)<2.8),
@@ -1236,9 +1239,11 @@ function ai(w,p,q){
     const cx=q.pendingSkill.cx??q.x,cz=q.pendingSkill.cz??q.z,away=Math.max(.01,Math.hypot(p.x-cx,p.z-cz));
     return away>.05?{x:(p.x-cx)/away,z:(p.z-cz)/away}:{x:-p.fx,z:-p.fz};
   }
-  // Raise the guard against some incoming shots (not all: a CPU should still be worth shooting).
-  const incoming=w.shots.find(sh=>sh.owner!==p.id&&(sh.id+p.id)%5<(hv.projectile?2:3)+L.shots&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&distance(sh,p)>1.2&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
-  if(incoming&&p.grounded&&p.attackTime<=0)return {x:0,z:0,guard:true};
+  // Raise the guard against some incoming shots (not all: a CPU should still be worth shooting) and hold it until the shot lands: lowered a step early,
+  // it stopped next to nothing. An ordinary block: no parry window. The CPU needs its reaction time to see the shot, so one fired from close up gets
+  // through; it never guards against a shot that breaks guards, nor against a team mate's.
+  const incoming=w.shots.find(sh=>w.fighters[sh.owner]?.team!==p.team&&!sh.guardBreak&&(sh.age||0)>L.react[1]*STEP&&(sh.id+p.id)%5<(hv.projectile?2:3)+L.shots&&Math.abs(sh.y-(p.y+1.1))<1.2&&distance(sh,p)<5.5&&((p.x-sh.x)*sh.vx+(p.z-sh.z)*sh.vz)>0);
+  if(incoming&&p.grounded&&p.attackTime<=0){p.guardPrev=true;return {x:0,z:0,guard:true};}
   // Decisions use visible fighters/items only, and share the player's action rules.
   if(p.grabbedTarget!==null){if(p.grabHoldTime<1.6)attack(w,p);return {x:p.fx*.5,z:p.fz*.5};}
   if(p.carrying){
@@ -1283,7 +1288,7 @@ function ai(w,p,q){
     if(d>3.4&&d<9.2&&Math.abs(p.y-q.y)<2.2&&due(w,p,85)){faceTarget(p,q);bomb(w,p);}
     else if(!isRanged&&!foeKiter&&p.y<.5&&d<3.4&&d>1.4&&((w.tick+p.id*53)%180)<75){const side=p.id%2?1:-1;return {x:-p.fx*.85-p.fz*.4*side,z:-p.fz*.85+p.fx*.4*side};}
   }
-  if(breather){p.running=false;const minD=hv.projectile?5.8:4.3,maxD=hv.projectile?7.6:5.6,back=d<minD?-1:d>maxD?.35:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.65*side,z:p.fz*back+p.fx*.65*side};}   // reset to midrange & circle
+  if(breather){p.running=false;const minD=thrower?5.8:4.3,maxD=thrower?7.6:5.6,back=d<minD?-1:d>maxD?.35:0,side=p.id%2?1:-1;return {x:p.fx*back-p.fz*.65*side,z:p.fz*back+p.fx*.65*side};}   // reset to midrange & circle
   // A full gauge reaches across half the stage: use it on somebody who stands in the open.
   if(p.energy>=3&&RUSH[characterOf(p).skill]&&p.grounded&&w.tick>300&&d>2.4&&d<8&&Math.abs(p.y-q.y)<1.4&&q.knocked<=0&&!(q.invuln>0)&&q.dodgeTime<=0&&due(w,p,200,L.pace)){skill(w,p,3);return {x:0,z:0};}
   // Some gauges are saved up for the big one, unless there may be no later.
@@ -1315,10 +1320,10 @@ function ai(w,p,q){
     else attack(w,p);
   }
   // The band between J's reach and the U's reach is the character's own range: step in with U, or poke from outside the foe's J reach.
-  else if(!isRanged&&level&&p.grounded&&d>jReach+.2&&d<(hv.projectile?.ground?7:hv.projectile?3.1:(hv.reach||2.6)-.15)&&due(w,p,48,L.pace)&&rnd(w)<.7)heavy(w,p,{});
+  else if(!isRanged&&level&&p.grounded&&d>jReach+.2&&d<(hv.projectile?.ground?7:hv.projectile?.boomerang?3.7:hv.projectile?3.1:(hv.reach||2.6)-.15)&&due(w,p,48,L.pace)&&rnd(w)<.7)heavy(w,p,{});
   // Melee CPUs close a gap occasionally with their movement attack instead of spamming lunges on cooldown (unless chasing a ranged kiter).
   const ranged=isRanged;
-  if(!ranged&&d>(foeKiter?2.5:3.8)&&d<(foeKiter?6.4:6.8)&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,foeKiter?68:130,L.pace)){
+  if(!ranged&&d>(foeKiter?2.5:3.8)&&d<(foeKiter?lungeReach(p):6.8)&&p.grounded&&Math.abs(p.y-q.y)<1.4&&w.tick>180&&due(w,p,foeKiter?68:130,L.pace)){
     attack(w,p,{x:p.fx,z:p.fz});
   }
   if(ranged){

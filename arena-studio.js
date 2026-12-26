@@ -20,7 +20,7 @@ const LOOK={
   gunner:{c:'#8e3022',a:'#ffae39',tilt:-65},cook:{c:'#e4350e',a:'#ffce35',tilt:36},stormcaller:{c:'#5244aa',a:'#affcff',tilt:104}
 };
 const HERO={
-  swordsman:{clip:'guard',frame:10,yaw:.34,size:2.5,at:2.5,face:3.10},guardian:{clip:'attack_a',frame:6,yaw:.36,size:2.5,at:2.62,face:3.17},brawler:{clip:'attack_a',frame:6,yaw:.32,size:2.6,at:2.18,face:2.59},
+  swordsman:{clip:'attack_a',frame:3,yaw:.8,size:2.5,at:2.65,face:3.10},guardian:{clip:'attack_a',frame:6,yaw:.36,size:2.5,at:2.62,face:3.17},brawler:{clip:'attack_a',frame:6,yaw:.32,size:2.6,at:2.18,face:2.59},
   gunner:{clip:'attack_a',frame:6,yaw:.32,size:2.3,at:2.45,face:2.76},cook:{clip:'ult',frame:40,yaw:-.31,size:2.6,at:2.5,face:3.28},stormcaller:{clip:'shoot',frame:9,yaw:-.26,size:2.4,at:2.72,face:3.08}
 };
 const heroOf=id=>CHARACTERS[id]||CHARACTERS.swordsman;

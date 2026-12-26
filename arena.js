@@ -11,7 +11,7 @@ import * as THREE from './vendor/three.module.js';
 import {portraitMood,hitLean,bootContact,bodyCue} from './arena-feedback.js';
 import {groundGait,leaveGait} from './arena-gait.js';
 import {downPose} from './arena-down.js';
-import {flinchPose,guardJolt,acting,FLINCH} from './arena-flinch.js';
+import {flinchPose,guardPose,acting,GUARD} from './arena-flinch.js';
 import {createCloudVisual,updateCloudVisual} from './arena-clouds.js';
 import {floorUnder,CPU_LEVELS,STEP,EDGE,battleInput,FINISHERS,ASSIST_ROLES,manualRush,duoPartner,createWorld,prepareFullPractice,step,jump,grab,bomb,skill,dodge,sprint,toggleAim,predictBomb} from './arena-core.js';
 import {moveName,CHARACTERS,CHARACTER_IDS,STAGES,STAGE_IDS,SLOT_COLORS,SLOT_LABELS,characterOf,formatBounty,fighterLine} from './arena-roster.js';
@@ -28,7 +28,7 @@ import {createMonsterModel,poseMonster} from './arena-monsters.js';
 import {RUSH,RUSH_MISS} from './arena-core.js';
 import {holdState,throwFrame,throwFall,isFlung,throwClock,rigHips,poseHolder,poseVictim,carryOver,thrownPose} from './arena-throws.js';
 import {windedPose,updateSway,lookAt,releaseLook,configureTripo,TRIPO_CHARS,tripoUrl,tossFrame,tripoExpression,tripoCarryHeight,ceremonyPose} from './arena-tripo.js';
-import {updateGuard} from './arena-guards.js';
+import {updateGuard,wearGuard,guardLook} from './arena-guards.js';
 import {buildStage,disposeStage,THEMES} from './arena-stage.js';
 import {buildPiece,updatePiece,disposePiece} from './arena-pieces.js';
 import {createRecorder,createTrade} from './arena-tape.js';
@@ -125,10 +125,10 @@ function attachGlb(m,charId){
       const sparks=[];for(let i=0;i<5;i++){const s=fxMesh(new THREE.SphereGeometry(.055+(i%2)*.025,8,6),i%2?'#fff3a0':'#ffbe2e',holder,0,.25+i*.25,.12,0);s.userData={phase:i*.23};sparks.push(s);}
       m.weaponGlow=glow;m.swordTrail=trail;m.swordSparks=sparks;
     }
-    // The Tripo guard clip already holds the real blade up in front; the prop's crossed blades would overlap it.
+    // The Tripo clips guard with the real shield, blade, fists or staff: no second set of them floating in front.
     if(tripo){g.tripoMarks=Object.fromEntries(['anger','sweat','star'].map(k=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:markTexture(k),transparent:true,depthTest:false}));s.renderOrder=12;s.visible=false;m.body.add(s);return [k,s];}));
       g.tripoFace=true;}
-    if(tripo&&m.guard?.parts?.cross)m.guard.parts.cross.visible=false;
+    if(tripo&&m.guard)wearGuard(m.guard,g);
     m.glb=g;
   }).catch(err=>console.warn('glb load failed',err));
 }
@@ -170,9 +170,9 @@ const rushPhase=p=>p.pendingSkill?.level===3&&FILMS[p.pendingSkill.kind]?'ready'
 function driveGlb(m,p,dt,walking){
   const g=m.glb;if(!g)return;
   g.skid=0;   // the early returns below must not leave the last skid running: its dust would pour through a whole film
-  if(world.clash){g.drawFace?.({brows:'angry',mouth:'grit'});return;}
+  if(world.clash){g.jolt=null;g.drawFace?.({brows:'angry',mouth:'grit'});return;}
   if(world.cinema&&(p.id===world.cinema.id||p.id===world.cinema.mate||world.cinema.targets.includes(p.id))){
-    const c=world.cinema;
+    const c=world.cinema;g.jolt=null;   // nor a slide on the guard
     if(g.tripoMarks)for(const mark of Object.values(g.tripoMarks)){mark.visible=false;mark.userData.t=0;}
     if(g.down)g.down.on=false;
     g.drawFace?.(c.id===p.id||c.mate===p.id?FILMS[c.kind]?.face?.(cineK(c.kind,c.t/c.T))||{brows:'angry',mouth:c.t<c.T*.35?'grit':'shout'}:{eyes:'hurt',mouth:'shout'});
@@ -192,7 +192,8 @@ function driveGlb(m,p,dt,walking){
   // Hit reactions: `limp` is what an older model shows (the hurt clip for the whole hurt timer); with the flinch clips he answers to the controls
   // again as soon as the stun is over.
   const frozen=(world.hitStop>0||hold.active||connectionAttempt.pending)&&!world.ended,reacts=g.tripo&&Boolean(g.actions.flinch_high);
-  const height=reacts&&!p.grounded?p.y-floorUnder(world.stage,p.x,p.z,p.y):0,flinch=reacts?flinchPose(g.flinch??={},p,{dt,frozen,height}):null,jolt=reacts&&g.actions.guard_hit?guardJolt(g.jolt??={},p,{dt,frozen}):null;
+  const height=reacts&&!p.grounded?p.y-floorUnder(world.stage,p.x,p.z,p.y):0,flinch=reacts?flinchPose(g.flinch??={},p,{dt,frozen,height}):null,blow=reacts&&g.actions.guard_hit?guardPose(g.jolt??={},p,{dt,frozen,parried:m.guardNews==='parry',
+    room:p.grounded&&[.6,1.3].every(d=>Math.abs(floorUnder(world.stage,p.x-p.fx*d,p.z-p.fz*d,99)-p.y)<.3)&&![...world.pieces.filter(o=>o.state==='standing'),...world.crates.filter(o=>o.hp>0&&!o.falling&&o.heldBy===null&&Math.abs(o.y-p.y)<.6)].some(o=>Math.hypot(o.x-p.x+p.fx*.55,o.z-p.z+p.fz*.55)<(o.r||.5)+.45)}):null;   // neither a drop nor a crate behind him
   const limp=hurtish&&!(reacts&&p.stun<=0&&p.knocked<=0&&p.grabbedBy===null&&(walking||acting(p)||!['poison','virus'].includes(p.hurtKind)));
   // Velocity decays for several frames after sprint input stops.
   if(!g.actions.run_start&&g.state==='run'&&p.grounded&&!p.running&&p.terrain!=='ice')g.brake=.21;
@@ -203,7 +204,7 @@ function driveGlb(m,p,dt,walking){
   else if(g.tripo&&p.knocked>0&&!p.grounded&&p.grabbedBy===null&&!freed){name='knock';time=enter(name)%(16*FR24);}   // blown through the air: flail
   else if(g.actions.held&&p.grabbedBy!==null){const h=world.fighters.find(f=>f.id===p.grabbedBy);name=h&&isFlung(h.char,holdState(h))?'flung':'held';time=enter(name)%((name==='held'?24:8)*FR24);}
   else if(flinch){name=flinch.clip;enter(name);time=flinch.frame*FR24;}
-  else if(jolt!==null){name='guard_hit';enter(name);time=jolt*FR24;}
+  else if(blow?.clip){name=g.actions[blow.clip]?blow.clip:'guard_hit';enter(name);time=blow.frame*FR24;}
   else if(limp){
     const hard=['heavy','slam','bomb','shieldBash','upper','clash'].includes(p.hurtKind);
     name=hard&&g.actions.stagger?'stagger':'hurt';
@@ -258,7 +259,17 @@ function driveGlb(m,p,dt,walking){
       time=(phase<contact?start+(9-start)*phase/contact:9+13*(phase-contact)/(1-contact))*FR24;
     }
   }
-  else if(p.blocking){name='guard';time=Math.min(enter(name),12*FR24);}
+  else if(p.blocking){
+    const v=Math.hypot(p.vx,p.vz),braced=/^guard/.test(g.state||'');   // from a blow or a shuffle he is in the stance already
+    if(v>.3&&p.grounded&&g.actions.guard_walk&&(g.state!=='guard'||g.t>GUARD.braced*FR24)){   // boots that step instead of sliding along in a lunge
+      name='guard_walk';enter(name);const ahead=p.vx*p.fx+p.vz*p.fz<-.2*v?-1:1;
+      g.guardPhase=(((g.guardPhase||0)+ahead*Math.min(travelled<2?travelled:0,2.4*dt)/g.stride.guard_walk)%1+1)%1;time=g.guardPhase*16*FR24;
+    }else{
+      const fading=g.guardT>=GUARD.braced*FR24&&g.actions.guard.isScheduled()&&g.actions.guard.getEffectiveWeight()>.02;   // R again before the last guard has faded: go on from there
+      name='guard';if(g.state!==name&&(braced||fading)){g.state=name;g.t=braced?GUARD.loop*FR24:g.guardT;}
+      const f=enter(name)/FR24;g.guardT=g.t;time=(f<GUARD.loop?f:GUARD.loop+(f-GUARD.loop)%(GUARD.last-GUARD.loop))*FR24;
+    }
+  }
   else if(p.carrying||p.grabbedTarget!==null){
     if(g.tripo&&walking){   // legs keep walking while the load (or the opponent) stays overhead
       name='carry_walk';enter(name);g.stridePhase=((g.stridePhase||0)+(travelled<2?travelled:0)/g.stride[name])%1;time=g.stridePhase*WALK_DUR;
@@ -283,7 +294,7 @@ function driveGlb(m,p,dt,walking){
   // the attack line on movement, and this never changes simulation facing.
   if(g.tripo){
     const ready=name==='idle'&&!walking&&!hurtish&&!p.blocking&&!won&&introU<0&&p.grounded;
-    const target=ready||gait?.opens?-.72*p.fx*Math.max(0,1-Math.abs(p.fz)):0;   // a skid also turns its chest to the audience
+    const target=ready||gait?.opens?-.72*p.fx*Math.max(0,1-Math.abs(p.fz)):/^guard/.test(name)?-guardLook(p.char).open*p.fx*Math.max(0,1-Math.abs(p.fz)):0;   // a skid also turns its chest to the audience, a guard its shield
     g.openYaw=target+((g.openYaw??0)-target)*Math.exp(-dt*(ready?8:36));
     m.body.rotation.y+=g.openYaw-(gait?.yaw||0)*(p.fx<0?-1:1);   // turning back, he swings round on the audience's side
   }
@@ -297,13 +308,18 @@ function driveGlb(m,p,dt,walking){
     m.body.rotation.set(0,m.body.rotation.y+flinch.yaw,0,'YXZ');m.body.scale.set(1,1,1);
     m.body.position.x+=flinch.push[0];m.body.position.z+=flinch.push[1];m.body.position.y=-(p.sink||0)*.45-height*flinch.lower;
   }
+  if(blow?.fresh){if(g.slideDir&&p.fx*g.slideDir[0]+p.fz*g.slideDir[1]<.5)g.jolt.slide=blow.slide=0;g.slideDir=[p.fx,p.fz];}   // he may turn round before he is home again; struck from another side he starts anew
+  if(blow?.slide){   // driven back over the deck, then forward again; the dust comes from the rear boot
+    const [dx,dz]=g.slideDir||[p.fx,p.fz];m.body.position.x-=dx*blow.slide;m.body.position.z-=dz*blow.slide;
+    if(blow.clip==='guard_heavy'&&blow.speed>1&&p.grounded)digIn(g,p,dt,blow.slide);
+  }
   g.lastJumps=p.jumps;
   if(!g.tripo&&name==='idle'&&p.hp>0&&p.hp<=25&&!won&&!walking&&introU<0){
     m.body.rotation.x+=.075+.053*breath;
     m.body.position.y-=.044*breath;
   }
   if(won&&g.t<.5)m.body.rotation.y+=Math.sin(g.t*Math.PI*2)*.4;
-  g.set(name,time,{fade:flinch?.fresh||jolt===FLINCH.extreme?.02:gait?gait.fade:/^hold/.test(name)?.13:name==='flung'?.09:p.throwing?.06:g.tripo&&(p.attackTime>0||hurtish||name==='brake')?.045:.12});
+  g.set(name,time,{fade:flinch?.fresh||blow?.fresh?(blow?.fresh&&blow.clip==='guard_parry'?.06:.02):gait?gait.fade:/^hold/.test(name)?.13:name==='flung'?.09:p.throwing?.06:g.tripo&&(p.attackTime>0||hurtish||name==='brake')?.045:.12});
   // face: blink now and then; shout when striking, grit when guarding, wince when hit, grin when the round is won
   g.blinkAt-=dt;if(g.blinkAt<=0){g.blink=.14;g.blinkAt=2.4+Math.random()*3.2;}g.blink=Math.max(0,g.blink-dt);
   const f={blink:g.blink>0?1:0};
@@ -759,7 +775,6 @@ function impactPulse(amount){
   edgeTimer=.065;
 }
 let edgeTimer=0;
-const guardHits=new Set();
 const comboState=[{count:0,tick:-1e9},{count:0,tick:-1e9}];
 function resetCombos(){
   comboState.forEach((s,i)=>{s.count=0;s.tick=-1e9;$('combo'+i).classList.remove('show');});
@@ -795,6 +810,26 @@ function skidFx(g,p,dt){
   const v=Math.hypot(p.vx,p.vz),dx=v>.5?p.vx/v:p.fx,dz=v>.5?p.vz/v:p.fz,reach=.27*g.tripoCfg.scale;
   dust(p.x+dx*reach,p.y,p.z+dz*reach,2,.5);
   for(const e of effects.slice(-2))if(e.v){e.v.x=e.v.x*.5+dx*2.6*g.skid;e.v.z=e.v.z*.5+dz*2.6*g.skid;}
+}
+// A heavy blow on the guard: the rear heel ploughs low tails of dust out of the deck and throws them backwards, clear of the shoe.
+function digIn(g,p,dt,slide){
+  g.digT=(g.digT||0)-dt;if(g.digT>0)return;g.digT=reduceMotion?.1:.033;
+  const [dx,dz]=g.slideDir||[p.fx,p.fz],at=new THREE.Vector3(p.x-dx*(slide+.9),p.y,p.z-dz*(slide+.9)),b=new THREE.Vector3();let far=Infinity;
+  g.root.updateWorldMatrix(true,true);   // the rear ankle is the hindmost bone close above the deck
+  for(const bone of Object.values(g.bones)){b.setFromMatrixPosition(bone.matrixWorld);const d=b.x*dx+b.z*dz,up=b.y-p.y;if(up>.12&&up<.42&&d<far){far=d;at.copy(b);}}
+  // one tail: a flat drop lying on the deck, thin at the heel (0), round and lumpy behind
+  const tail=digIn.tail??=new THREE.LatheGeometry([[0,0],[.028,.05],[.046,.11],[.05,.16],[.075,.21],[.084,.26],[.078,.30],[.094,.35],[.088,.40],[.056,.44],[0,.46]].map(v=>new THREE.Vector2(...v)),10).rotateZ(-Math.PI/2).scale(1,.7,1);
+  const side=(g.digSide=-(g.digSide||1))*(.04+Math.random()*.24),turn=Math.atan2(dz,-dx)+side,cos=Math.cos(turn),sin=-Math.sin(turn),v=2+Math.random()*1.6;
+  const m=fxMesh(tail,'#fff8ec',scene,at.x-dx*.04,p.y+.02,at.z-dz*.04,.5,false);m.rotation.y=turn;m.renderOrder=1;   // over the ring at his feet
+  effects.push({m,life:.34,max:.45,v:new THREE.Vector3(cos*v,0,sin*v),puff:true,keepGeo:true});
+}
+// What just landed on somebody's guard; his model shows it on the next frame.
+function onShield(e,id){const p=world.fighters[id],[ahead,up]=guardLook(p?.char).spot,d=ahead+(e.type==='parry'?.95:0);return p?{...e,x:e.x+p.fx*d,y:p.y+up,z:e.z+p.fz*d}:e;}
+function noteGuard(e,kind){const m=models[e.id];if(m)m.guardNews=kind;stopStroke(e.id);}
+// The stroke of a blocked blow dies at the guard; at full length it would run on through the body behind it.
+function stopStroke(id){const p=world.fighters[id];if(!p)return;let mine=null,near=3.4;   // the nearest stroke that comes at him: others close by may be hitting somebody else
+  for(const e of effects)if(e.stroke&&!e.spin&&e.owner!==id&&e.life>.06){const m=e.m,dx=p.x-m.position.x,dz=p.z-m.position.z,d=Math.hypot(dx,dz);if(d<near&&dx*Math.cos(m.rotation.y)-dz*Math.sin(m.rotation.y)>.3*d){near=d;mine=e;}}
+  if(mine)mine.life=.06;
 }
 const fxState=[0,1,2,3].map(()=>({grounded:true,t:0}));
 const audio=createAudio();
@@ -1295,7 +1330,9 @@ function throwFx(e){
   }else if(c==='guardian'){impactPulse(.18);starBurst(at,2.1,'#cfe6ff');ringEffect(at,'#8fc7ff',1.7,.26);particles(at,'#8fc7ff',8);}
   else{ringEffect({x:h?.x??at.x,y:(h?.y??0)+.1,z:h?.z??at.z},'#ffcf72',1.7,.28);dust(h?.x??at.x,h?.y??0,h?.z??at.z,6,1.4);starBurst(at,1.3);}
 }
-function events(){const batch=world.events.splice(0);if(!rolling)tape.note(batch);if(netRole==='host')netEvents.push(...batch);for(const e of batch){
+function events(){const batch=world.events.splice(0);if(!rolling)tape.note(batch);if(netRole==='host')netEvents.push(...batch);let shield=null;for(const raw of batch){
+  if(raw.type==='guard'||raw.type==='parry')shield=raw.id;
+  const e=shield!==null&&(raw.type==='guard'||raw.type==='parry'||raw.kind==='guard'||raw.guarded)?onShield(raw,raw.id??shield):raw;
   eventSound(e);impactExtras(e);
   if(e.type==='clash'){
     P2('clash',e);starBurst(e,3,'#ffe65d');particles(e,'#ffd341',18);
@@ -1443,8 +1480,8 @@ function events(){const batch=world.events.splice(0);if(!rolling)tape.note(batch
   if(e.type==='cannon'){announce(e.kind==='snowball'?'滚地雪球来了！跳起来躲':`${stageText('cannon')}！注意两侧`);tone(80,.28,'sawtooth');}
   if(e.type==='waveWarning'){announce(`${stageText('wave')}将从${e.dir>0?'左':'右'}侧袭来！`);tone(140,.35,'triangle');}
   if(e.type==='waveStart'){announce(e.kind==='sandstorm'?'沙暴来袭！空中也会被吹走':`${stageText('wave')}来袭！跳上高台！`);tone(65,.45,'sawtooth');}
-  if(e.type==='guard'){guardHits.add(e.id);ringEffect(e,GUARD_SPARK[world.fighters[e.id]?.char]||'#8bd8ff',1.5,.18);starBurst(e,1.2,'#ffffff');announce('挡住了！');tone(220,.08,'triangle');}
-  if(e.type==='parry'){impactFrame(56);guardHits.add(e.id);sfx(e,'锵!','#fff2a0',1.1);ringEffect(e,'#fff1a0',1.7,.28);starBurst(e,1.6,'#fff6c0');announce(world.fighters[e.id]?.counterWindow>0?'精准格挡！ J / U 一闪':'精准格挡！');tone(760,.16,'triangle');}
+  if(e.type==='guard'){noteGuard(e,e.damage>=GUARD.heavy?'heavy':'light');ringEffect(e,GUARD_SPARK[world.fighters[e.id]?.char]||'#8bd8ff',1.5,.18);starBurst(e,1.2,'#ffffff');announce('挡住了！');tone(220,.08,'triangle');}
+  if(e.type==='parry'){impactFrame(56);noteGuard(e,'parry');sfx(e,'锵!','#fff2a0',1.1);ringEffect(e,'#fff1a0',1.7,.28);starBurst(e,1.6,'#fff6c0');announce(world.fighters[e.id]?.counterWindow>0?'精准格挡！ J / U 一闪':'精准格挡！');tone(760,.16,'triangle');}
   if(e.type==='guardBreak'){sfx(e,'咔嚓!','#ff6a3a',1.1);ringEffect(e,'#ff8b72',1.8,.3);starBurst(e,2,'#ffb0a0');announce('防御崩溃！');tone(90,.2,'sawtooth');}
   if(e.type==='knockdown'){ringEffect(e,'#ffb477',1.35,.25);}
   if(e.type==='wakeup'){ringEffect(e,'#b5f5ff',1.1,.25);}
@@ -1674,7 +1711,7 @@ const DIRECTION={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left'
 function action(code){
   if(studio.open||guide.open||chart.open||legend.open||$('result').open)return;
   if((code==='ShiftLeft'||code==='ShiftRight')&&serialInput().guard)code='Awaken';
-  const p=world.fighters[localPlayerId];if(!selectHidden()||connectionAttempt.pending||hold.active||world.ended||world.intro>0||world.roundOver>0||(netRole!=='solo'&&(!netConn?.open||!world.online)))return;if(netRole!=='guest'&&[...moveCodes,'Space','KeyJ','KeyU','KeyI','KeyK','KeyL','ShiftLeft','ShiftRight','Sprint','Awaken','KeyT','HeavyDown','HeavyUp'].includes(code))started=true;const data={input:serialInput(),level:code==='KeyL'?(serialInput().guard?3:padState.b[5]||keys.has('ShiftLeft')||keys.has('ShiftRight')?2:1):1};if(!networkAction(code,data))return;applyAction(p,code,data);}
+  const p=world.fighters[localPlayerId];if(!selectHidden()||connectionAttempt.pending||hold.active||world.ended||world.intro>0||world.roundOver>0||(netRole!=='solo'&&(!netConn?.open||!world.online)))return;if(netRole!=='guest'&&[...moveCodes,'Space','KeyJ','KeyU','KeyI','KeyK','KeyL','ShiftLeft','ShiftRight','Sprint','Awaken','KeyT','KeyR','HeavyDown','HeavyUp'].includes(code))started=true;const data={input:serialInput(),level:code==='KeyL'?(serialInput().guard?3:padState.b[5]||keys.has('ShiftLeft')||keys.has('ShiftRight')?2:1):1};if(!networkAction(code,data))return;applyAction(p,code,data);}
 addEventListener('keydown',e=>{
   if(studio.open||chart.open||legend.open||e.target.closest('input,textarea,select')||$('result').open||e.metaKey||e.ctrlKey||e.altKey)return;
   if(e.code==='KeyH'){
@@ -2201,7 +2238,7 @@ function animateFighter(p,i,m,dt){
   }
   carryOver(m,holderIndex>=0,world.hitStop>0&&!world.ended?0:dt,{skip:Boolean(world.cinema)||p.respawnTimer>0||skyKO?.id===p.id,place:holderIndex>=0?.2:p.freed?.18:m.flight||.42,turn:.24,even:holderIndex<0});
   m.syncSurface();
-  updateGuard(m.guard,p.blocking&&p.hp>0,t,dt,guardHits.delete(p.id));
+  updateGuard(m.guard,p.blocking&&p.hp>0&&!world.cinema,t,dt,m.guardNews);m.guardNews=null;
   // The hit pose and face must survive the freeze frame, and the costume keeps its own colours:
   // a hit is one short white pop, immunity is a light on the outline only.
   const protectedNow=p.invuln>0&&p.hp>0&&p.grabbedBy===null;
@@ -2392,7 +2429,9 @@ function ghost(m,p,tint){
   if(ghosts.length>=26)return;
   const color=tint||CHARACTERS[p.char].accent,wrap=new THREE.Group();
   wrap.position.copy(m.root.position);
-  const body=m.body.clone(true);
+  // The light on his guard is no part of his silhouette: in one flat paint its unseen rings would turn solid.
+  const worn=m.guard?.worn?.group,lit=worn?.visible;if(worn)worn.visible=false;
+  const body=m.body.clone(true);if(worn)worn.visible=lit;
   const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5,depthWrite:false});
   // A silhouette must keep the captured pose instead of sharing live limb bones.
   m.body.updateWorldMatrix(true,true);
@@ -2627,7 +2666,7 @@ const trade=createTrade({
     if(stage)dressStage(stage.id);
     [hemi.intensity,sun.intensity,cineLight.intensity]=s.lamps;cineLight.position.copy(s.lamps[3]);
   },
-  boxes:[models,effects,crateModels,pickupModels,ghosts,warnings,comboState,fxState,faceStates,cineOff,leadIn,highlights,guardHits,
+  boxes:[models,effects,crateModels,pickupModels,ghosts,warnings,comboState,fxState,faceStates,cineOff,leadIn,highlights,
     pieceModels,bombModels,cloudModels,propModels,cannonModels,shotModels,assistModels,monsterModels,landMarks]
 });
 const studio=createStudio({tape,audio,renderer,scene,camera,trade,reduceMotion,touch:Boolean(touchControls),

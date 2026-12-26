@@ -6,10 +6,9 @@ flinch_left   head and shoulders whipped round and thrown to his OWN left, seen 
 flinch_right  the mirror image
 flinch_back   struck from behind: chest thrown forward, head and arms trailing, a stumbling step
 stagger       guard break or a heavy blow that does not floor him: reels back two steps, arms windmilling
-guard_hit     a blow taken on the guard: pushed back behind it, then settles (starts and ends in the guard pose)
 
 arena-flinch.js scrubs these by the simulation, so keep the marks: 0-2 only the last bit of the way in (the game never plays it: a blow is
-sudden, he is simply there); 2 = the extreme pose, shown from the contact frame on and through the freeze; held to HOLD (5); the last frame is the idle stance (the guard for guard_hit).
+sudden, he is simply there); 2 = the extreme pose, shown from the contact frame on and through the freeze; held to HOLD (5); the last frame is the idle stance.
 
 Units and axes as in tripo_combat.py. Mind the names: +Y is the side the rig calls Right, which on screen is the fighter's own left (the
 scan is mirrored; the weapon hand is there too). A clip name means the side seen in the game.
@@ -17,7 +16,7 @@ scan is mirrored; the weapon hand is there too). A clip name means the side seen
 import math
 from mathutils import Vector
 
-CLIPS = dict(flinch_high=13, flinch_low=13, flinch_left=13, flinch_right=13, flinch_back=13, stagger=16, guard_hit=8)
+CLIPS = dict(flinch_high=13, flinch_low=13, flinch_left=13, flinch_right=13, flinch_back=13, stagger=16)
 EXTREME, HOLD = 2, 5
 LEAD = .8           # how far into the extreme pose the clip starts
 
@@ -103,23 +102,6 @@ def animate(name, t, style, body, feet, right, left, axis):
     if name not in CLIPS:
         return right, left, axis
     f = t * CLIPS[name]
-    if name == 'guard_hit':     # `body`, hands and weapon arrive in the guard pose; the arms give, the back foot takes the push
-        w = curve([(0, LEAD), (EXTREME, 1.), (3.5, .85), (8, 0.)], f)
-        body['lean'] -= 21 * w
-        body['dx'] -= .095 * w
-        body['dz'] -= .03 * w
-        body['head_pitch'] += 17 * w
-        body['yaw'] += 5 * w
-        for hand in (right, left):
-            hand.x -= .055 * w
-            hand.z += .025 * w
-        feet[1].x -= .10 * w
-        feet[0].x += .03 * w
-        axis = Vector(axis)
-        axis.x -= .3 * w
-        if style == 'staff':
-            left = right + axis.normalized() * .24 + Vector((0, -.07, 0))
-        return right, left, axis.normalized()
     r0, l0 = REST.get(style, SWORD)
     axis = Vector(axis).normalized()
     base = dict(ZERO, R=r0, L=l0, axis=tuple(axis))

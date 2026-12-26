@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 import sys
 sys.path.insert(0, str(ROOT / 'tools/blender'))
 import glb_share
-import tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_rig, tripo_throws, tripo_ults
+import tripo_combat, tripo_down, tripo_flinch, tripo_gait, tripo_guard, tripo_rig, tripo_throws, tripo_ults
 SOURCE = ROOT / 'models/tripo-pirate/tripo-out/tripo-pirate-rig-ebbdda11/model.glb'
 OUTPUT = ROOT / 'models/tripo-pirate-animated.glb'
 BLEND = ROOT / 'models/tripo-pirate-animated.blend'
@@ -44,6 +44,8 @@ SCABBARD_PIVOT=Vector((-.09,.14,.53))
 SCABBARD_TILT=0
 SCABBARD_OUT=Vector((0,.035,.05))
 FINGER_CURL=(18,28)  # degrees for palm-side joints / finger joints
+PALM_ACROSS,PALM_UP,PALM_BACK,PALM_REACH=1,.25,.046,.066     # guard: how the open off hand lies on the back of the blade
+PALM_TWIST=.7      # how much of the turn of that hand the forearm takes; the rest is left to the wrist
 
 def clean_scan():
     """Find components across UV seams, without welding away the texture UVs."""
@@ -519,9 +521,6 @@ def pose(name,t):
         body.update(yaw=cr(list(zip(T,[0,30,34,0,0,0])),t),lean=cr(list(zip(T,[0,-10,-12,12,14,0])),t),
                     dz=STAND+cr(list(zip(T,[0,-.03,-.06,-.045,-.04,0])),t),roll=cr(list(zip(T,[0,-3,-4,0,0,0])),t),
                     head_yaw=cr(list(zip(T,[0,-12,-14,0,0,0])),t))
-    elif name in ('guard','guard_hit'):
-        right=Vector((.15,-.065,-.01));left=Vector((.15,.045,-.015));blade=Vector((.12,.4,.9)).normalized()
-        body.update(dz=-.06,lean=7,yaw=10,head_yaw=-6)
     elif name=='carry':
         # A crate or barrel held overhead: both arms nearly straight up, hands at the crate's sides (the
         # crate is ~.31 wide in this rig's units, so hands sit at +-.185 from the midline), sword hand
@@ -627,8 +626,30 @@ def pose(name,t):
     right,left,blade=tripo_combat.animate(name,t,'sword',body,feet,right,left,blade)
     right,left,blade=tripo_flinch.animate(name,t,'sword',body,feet,right,left,blade)
     right,left,blade=tripo_throws.animate(name,t,'sword',body,feet,right,left,blade)
+    right,left,blade=tripo_guard.animate(name,t,'sword',body,feet,right,left,blade)
     right,left,blade=tripo_ults.animate(name,t,'sword',body,feet,right,left,blade)
     apply_pose(body,right,left,blade,feet)
+
+def press(blade,along,share,free,pole):
+    """Guarding: the open off hand flat on the back of the blade, `along` from the grip, fingers across it and the palm towards the edge.
+    The forearm takes most of the twist, so the wrist does not wring; always the way round that keeps it well short of half a turn
+    from the walk and the run (0..360): near half a turn a blend may take either side."""
+    palm,knuckles=L+'2',[c.head_local for c in arm.data.bones[L+'2'].children if not c.name.startswith('bone_26')]
+    lie=rest[palm].to_quaternion();reach=(sum(knuckles,Vector())/len(knuckles)-arm.data.bones[palm].head_local).normalized()
+    face=(Vector((1,0,0))-reach*reach.x).normalized()                                    # the scan's palm looks forward, its thumb up
+    edge=READY_BLADE.rotation_difference(blade) @ Vector((0,0,1)).rotation_difference(READY_BLADE) @ Vector((1,0,0))
+    across=blade.cross(edge)*PALM_ACROSS+blade*PALM_UP;across.normalize()                # up and towards his middle
+    grip=pb[HAND].head+(pb[HAND].tail-pb[HAND].head).normalized()*.035
+    wrist=grip+blade*along-edge*PALM_BACK-across*PALM_REACH
+    limb(L,free.lerp(wrist,share),pole)
+    share=min(1,share*1.25)                                                              # turned before it arrives, or the fingers go through the blade
+    turned=Matrix((across,edge,across.cross(edge))).transposed() @ Matrix((reach,face,reach.cross(face)))
+    want=turned.to_quaternion() @ lie
+    fore=pb[LEFT_FOREARM];q=fore.matrix.to_quaternion();u=q @ Vector((0,1,0))
+    now=q @ rest[LEFT_FOREARM].to_quaternion().inverted() @ face
+    a,b=now-u*now.dot(u),edge-u*edge.dot(u)
+    orient(LEFT_FOREARM,Quaternion(u,math.atan2(u.dot(a.cross(b)),a.dot(b))%(2*math.pi)*PALM_TWIST*share) @ q)
+    orient(palm,pb[palm].matrix.to_quaternion().slerp(want,share))
 
 def apply_pose(body,right,left,blade,feet):
     global hand_ready
@@ -647,13 +668,18 @@ def apply_pose(body,right,left,blade,feet):
         orient(prefix+'2',(DOWN.boot(i) if DOWN else Quaternion(SPINE_FRONT,math.radians(body.get('boot',(0,0))[i]))) @ Quaternion(UP,math.radians(TOE_IN*(-1 if prefix==RL else 1))) @ rest[prefix+'2'].to_quaternion())
     for i,(prefix,hand,side) in enumerate(((R,right,1),(L,left,-1))):
         target=pb[prefix+'0'].head+total@hand
-        pole=total@Vector((-.15,side,-.2))
+        pole=Vector((-.15,side,-.2))
+        if body.get('elbows'): pole=pole.lerp(body['elbows'][i],body['elbows'][2])
+        pole=total@pole
         if DOWN:
             shoulder=pb[prefix+'0'].head.copy();target=DOWN.hand(i,target,shoulder);pole=DOWN.elbow(i,pole,target,shoulder)
         limb(prefix,target,pole)
+    free,free_pole=target,pole
     if DOWN: blade=DOWN.weapon(blade)
     if hand_ready is None: hand_ready=pb[HAND].matrix.to_quaternion().copy()
     orient(HAND,READY_BLADE.rotation_difference(blade) @ hand_ready)
+    flat=body['ride'][1] if body.get('ride') else 0
+    if flat>.001: press(blade,body['ride'][0],flat,free,free_pole)
     # Curl toward the palm in bind-space, transformed into each joint's actual
     # local axes. Local X is not the finger hinge on this generated skeleton.
     for wrist,sign in [(HAND,-1),(L+'2',1)]:
@@ -665,6 +691,7 @@ def apply_pose(body,right,left,blade,feet):
             top=b
             while top.parent is not None and top.parent.name!=wrist: top=top.parent
             angle=FINGER_CURL[0] if top==thumb else FINGER_CURL[1]
+            if sign>0 and flat>.001: angle+=(((4 if top==thumb else -22) if b==top else 2)-angle)*flat     # an open hand on the blade
             b.rotation_quaternion=Quaternion(axis,math.radians(angle))
     update()
 
@@ -704,6 +731,7 @@ durations={'ult':72,'climbTop':12,'climb':24,'carry_walk':24,'knock':16,'throw':
 durations.update(tripo_combat.CLIPS)
 durations.update(tripo_gait.CLIPS)
 durations.update(tripo_flinch.CLIPS)
+durations.update(tripo_guard.CLIPS)
 durations.update(tripo_down.CLIPS)
 durations.update(tripo_throws.CLIPS)
 durations.update(tripo_ults.clips('sword'))

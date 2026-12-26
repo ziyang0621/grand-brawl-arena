@@ -22,8 +22,10 @@ function upgrade(g,kind){
     glb.set('idle',0);glb.update(0);
   }).catch(()=>{});
 }
-function clip(c,name,time){const glb=c.userData.glb;if(!glb)return false;const a=glb.actions[name];if(!a)return false;const d=a.getClip().duration;glb.set(name,((time%d)+d)%d,{fade:.18});glb.update(0);return true;}
-function clipAt(c,name,k){const glb=c.userData.glb;if(!glb)return false;const a=glb.actions[name];if(!a)return false;glb.set(name,Math.max(0,Math.min(1,k))*a.getClip().duration,{fade:.12});glb.update(0);return true;}
+// The onlookers have a clock of their own: a blend needs time to pass (update(0) would leave the next clip at nothing for ever).
+function breathe(glb){const now=performance.now()/1000,dt=Math.min(.1,Math.max(0,now-(glb.clock??now)));glb.clock=now;glb.update(dt);}
+function clip(c,name,time){const glb=c.userData.glb;if(!glb)return false;const a=glb.actions[name];if(!a)return false;const d=a.getClip().duration;glb.set(name,((time%d)+d)%d,{fade:.18});breathe(glb);return true;}
+function clipAt(c,name,k){const glb=c.userData.glb;if(!glb)return false;const a=glb.actions[name];if(!a)return false;glb.set(name,Math.max(0,Math.min(1,k))*a.getClip().duration,{fade:.12});breathe(glb);return true;}
 
 const LOOKS={
   sailor:{shirt:'#f4f1e6',stripe:'#2f6fb0',pants:'#2b3a55',skin:'#f0c49a',hair:'#3a2a1e',hat:'bandana',hatColor:'#d4462f'},
