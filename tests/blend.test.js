@@ -28,6 +28,15 @@ test('a blend starts from what is on screen: the weights always add up to one, a
   g.set('walk',.1);g.update(dt);g.pose('walk',.2);assert.deepEqual(shown(g),[['walk',1]],'a film shows its clip alone, also when it was still fading in');
   g.set('idle',0);for(let i=0;i<20;i++)g.update(dt);assert.deepEqual(shown(g),[['idle',1]]);
 });
+test('clips shown together share the weight: always one in all, coming in, changing shares, leaving, and cut off by a film',async()=>{
+  const g=await load('tripo-cook-animated-lite'),dt=1/60,one=what=>assert.ok(Math.abs(sum(g)-1)<1e-6,`${what}: ${JSON.stringify(shown(g))}`);g.set('guard',.5);g.update(dt);
+  for(let i=0;i<30;i++){const side=i/29*.8;g.set('guard_walk',.1,{along:[['guard_side',.2,side],['guard',.5,.1]]});g.update(dt);one('steps '+i);}
+  assert.deepEqual(Object.fromEntries(shown(g).map(([n,w])=>[n,+w.toFixed(3)])),{guard_walk:.1,guard_side:.8,guard:.1});
+  g.set('guard',.5);let was=Object.fromEntries(shown(g));assert.ok(Math.abs(was.guard_side-.8)<1e-6,'nothing jumps when he stops');for(let i=0;i<20;i++){g.update(dt);one('stops '+i);}assert.deepEqual(shown(g),[['guard',1]]);
+  g.set('guard_walk',.1,{along:[['guard_side',.2,.5]]});g.update(dt);one('again');g.set('heavy',.1,{fade:.045});for(let i=0;i<6;i++){g.update(dt);one('strikes '+i);}assert.deepEqual(shown(g),[['heavy',1]]);
+  g.set('guard_walk',.1,{along:[['guard_side',.2,.5]]});for(let i=0;i<20;i++)g.update(dt);g.set('guard_walk',.1);g.update(dt);assert.deepEqual(shown(g),[['guard_walk',1]],'alone again');
+  g.set('guard_walk',.1,{along:[['guard_side',.2,.5]]});g.update(dt);g.pose('ult',.2);g.update(0);assert.deepEqual(shown(g),[['ult',1]]);
+});
 test('the onlookers really change their pose: the gunner reaches for the fuse, then cheers',async()=>{
   const glb=await load('tripo-crowd-sailor'),c=new THREE.Group();c.add(glb.root);c.userData={glb,torch:new THREE.Group(),flame:new THREE.Group(),legs:[]};glb.set('idle',0);glb.update(0);
   const wait=ms=>new Promise(ok=>setTimeout(ok,ms)),play=async(fired)=>{for(let i=0;i<16;i++){poseCannonCrew(c,.5,1,fired,.2);await wait(20);}return shown(glb);};

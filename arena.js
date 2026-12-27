@@ -9,7 +9,7 @@ import {placeActor,turnBody,partOf,bladeOf,createProps,headOf} from './arena-fil
 import {createFx} from './arena-fx.js';
 import * as THREE from './vendor/three.module.js';
 import {portraitMood,hitLean,bootContact,bodyCue} from './arena-feedback.js';
-import {groundGait,leaveGait} from './arena-gait.js';
+import {groundGait,leaveGait,guardSteps,bodyWay} from './arena-gait.js';
 import {downPose} from './arena-down.js';
 import {flinchPose,guardPose,acting,GUARD} from './arena-flinch.js';
 import {createCloudVisual,updateCloudVisual} from './arena-clouds.js';
@@ -167,6 +167,7 @@ function fighterWon(w,p){
 // A runner leans his head far ahead of his feet: against a standing body he pushes upright, at a walk, or his face would vanish inside it.
 function facesBody(p){return world.fighters.some(q=>{if(q===p||q.hp<=0||q.knocked>0||q.grabbedBy!==null||Math.abs(p.y-q.y)>1.5)return false;const x=q.x-p.x,z=q.z-p.z,d=Math.hypot(x,z);return d<2&&x*p.fx+z*p.fz>d*.7&&q.vx*p.fx+q.vz*p.fz<6;});}
 const rushPhase=p=>p.pendingSkill?.level===3&&FILMS[p.pendingSkill.kind]?'ready':p.ult?.phase||null;
+const stanceFrame=f=>f<GUARD.loop?f:GUARD.loop+(f-GUARD.loop)%(GUARD.last-GUARD.loop);
 function driveGlb(m,p,dt,walking){
   const g=m.glb;if(!g)return;
   g.skid=0;   // the early returns below must not leave the last skid running: its dust would pour through a whole film
@@ -181,8 +182,9 @@ function driveGlb(m,p,dt,walking){
   // Guests only receive 20 Hz snapshots, so positions arrive in jumps; advancing the stride from
   // velocity keeps the legs smooth instead of stepping 20 times a second.
   const travelled=netRole==='guest'?Math.hypot(p.vx||0,p.vz||0)*dt:g.lastXZ?Math.hypot(p.x-g.lastXZ[0],p.z-g.lastXZ[1]):0;
+  const came=netRole==='guest'||!g.lastXZ||p.terrain==='quicksand'?[p.vx||0,p.vz||0]:[p.x-g.lastXZ[0],p.z-g.lastXZ[1]];   // the way he really went; in quicksand, where the pull all but cancels it, the way he wants to go
   g.lastXZ=[p.x,p.z];
-  let name='idle',time=0,gait=null;
+  let name='idle',time=0,gait=null,steps=null,along;
   const still=world.hitStop>0||Boolean(world.cinema||world.card||world.clash)||hold.active||connectionAttempt.pending;   // the fight stands: a runner holds his stride instead of braking
   const down=g.tripo&&g.actions.down_back?downPose(g.down??={},p,{dt,frozen:(world.hitStop>0||hold.active||connectionAttempt.pending)&&!world.ended,still:reduceMotion,sky:skyKO?.id===p.id,floorAt:(x,z,y)=>floorUnder(world.stage,x,z,y)}):null;
   if(down&&m.fall){m.flight=thrownPose(g.down,down,m.fall);m.fall=null;}   // the throw goes over into the fall
@@ -261,13 +263,13 @@ function driveGlb(m,p,dt,walking){
   }
   else if(p.blocking){
     const v=Math.hypot(p.vx,p.vz),braced=/^guard/.test(g.state||'');   // from a blow or a shuffle he is in the stance already
-    if(v>.3&&p.grounded&&g.actions.guard_walk&&(g.state!=='guard'||g.t>GUARD.braced*FR24)){   // boots that step instead of sliding along in a lunge
-      name='guard_walk';enter(name);const ahead=p.vx*p.fx+p.vz*p.fz<-.2*v?-1:1;
-      g.guardPhase=(((g.guardPhase||0)+ahead*Math.min(travelled<2?travelled:0,2.4*dt)/g.stride.guard_walk)%1+1)%1;time=g.guardPhase*16*FR24;
+    g.slowT=v>.3?0:(g.slowT||0)+dt;   // turning right about he stands for a moment: that is no new start
+    if((v>.3||g.state==='guard_walk'&&g.slowT<.1)&&p.grounded&&g.actions.guard_walk&&(g.state!=='guard'||g.t>GUARD.braced*FR24)){   // boots that step instead of sliding along in a lunge
+      name='guard_walk';steps={fresh:g.state!==name&&!['guard_walk','guard_side'].some(n=>g.actions[n]?.isScheduled()&&g.actions[n].getEffectiveWeight()>.02)};if(g.state!==name)g.stanceT=g.state==='guard'?g.guardT:GUARD.loop*FR24;enter(name);   // which way the boots go follows below, when the body has been turned
     }else{
       const fading=g.guardT>=GUARD.braced*FR24&&g.actions.guard.isScheduled()&&g.actions.guard.getEffectiveWeight()>.02;   // R again before the last guard has faded: go on from there
       name='guard';if(g.state!==name&&(braced||fading)){g.state=name;g.t=braced?GUARD.loop*FR24:g.guardT;}
-      const f=enter(name)/FR24;g.guardT=g.t;time=(f<GUARD.loop?f:GUARD.loop+(f-GUARD.loop)%(GUARD.last-GUARD.loop))*FR24;
+      const f=enter(name)/FR24;g.guardT=g.t;time=stanceFrame(f)*FR24;
     }
   }
   else if(p.carrying||p.grabbedTarget!==null){
@@ -298,6 +300,12 @@ function driveGlb(m,p,dt,walking){
     g.openYaw=target+((g.openYaw??0)-target)*Math.exp(-dt*(ready?8:36));
     m.body.rotation.y+=g.openYaw-(gait?.yaw||0)*(p.fx<0?-1:1);   // turning back, he swings round on the audience's side
   }
+  if(steps){
+    const [x,z]=came,l=Math.hypot(x,z),go=l>1e-6&&!still?Math.min(travelled<2?travelled:0,2.4*dt)/l:0,way=bodyWay(go*x,go*z,m.body.rotation.y);
+    const s=guardSteps(g.steps??={},{...way,stride:g.stride,dt,fresh:steps.fresh});
+    time=s.walk.frame*FR24;
+    along=[['guard_side',s.side.frame*FR24,s.side.share],['guard',stanceFrame((g.stanceT+g.t)/FR24)*FR24,s.rest]];
+  }
   if(down){   // the clip carries the whole fall; the body only turns along the blow and, on a long flight, somersaults about its middle
     const h=down.pivot*g.tripoCfg.scale,a=down.pitch,s=h*Math.sin(a),jolt=m.body.position.x;
     m.body.rotation.set(a,down.yaw,0,'YXZ');m.body.scale.set(1,1,1);
@@ -319,7 +327,7 @@ function driveGlb(m,p,dt,walking){
     m.body.position.y-=.044*breath;
   }
   if(won&&g.t<.5)m.body.rotation.y+=Math.sin(g.t*Math.PI*2)*.4;
-  g.set(name,time,{fade:flinch?.fresh||blow?.fresh?(blow?.fresh&&blow.clip==='guard_parry'?.06:.02):gait?gait.fade:/^hold/.test(name)?.13:name==='flung'?.09:p.throwing?.06:g.tripo&&(p.attackTime>0||hurtish||name==='brake')?.045:.12});
+  g.set(name,time,{fade:flinch?.fresh||blow?.fresh?(blow?.fresh&&blow.clip==='guard_parry'?.06:.02):gait?gait.fade:/^hold/.test(name)?.13:name==='flung'?.09:p.throwing?.06:g.tripo&&(p.attackTime>0||hurtish||name==='brake')?.045:.12,along});
   // face: blink now and then; shout when striking, grit when guarding, wince when hit, grin when the round is won
   g.blinkAt-=dt;if(g.blinkAt<=0){g.blink=.14;g.blinkAt=2.4+Math.random()*3.2;}g.blink=Math.max(0,g.blink-dt);
   const f={blink:g.blink>0?1:0};

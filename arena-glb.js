@@ -47,7 +47,7 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
 
   const mixer=new THREE.AnimationMixer(root),actions={};
   for(const clip of model.clips)actions[clip.name]=mixer.clipAction(clip);
-  let current=null,fadeLeft=0,span=0;const mix=new Map();   // mix: every clip that was showing at the last switch, and how strongly
+  let current=null,fadeLeft=0,span=0,also=[];const mix=new Map();   // mix: every clip that was showing at the last switch, and how strongly; also: clips shown together with the current one
   const bones={};root.traverse(o=>{if(o.isBone)bones[o.name]=o;});
   return {root,mixer,actions,bones,get current(){return current;},
     play(name,{fade=.15,loop=true,speed=1,restart=false}={}){
@@ -58,18 +58,24 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
     },
     // Pose-driven playback: the game decides which clip and what time (from its own state), the mixer only blends between them. A blend starts from
     // the weights the clips really have: three's crossFadeFrom starts at full weight, and a third clip coming in before a fade was over made him snap.
-    set(name,time,{fade=.12}={}){
+    // `along` = [[name,time,share],...]: clips that share the weight with this one (a step that goes half ahead, half sideways).
+    set(name,time,{fade=.12,along=[]}={}){
       const next=actions[name];if(!next)return;
       if(next!==current){
         mix.clear();if(current)for(const a of Object.values(actions))if(a.isScheduled())mix.set(a,a.enabled?a.getEffectiveWeight():0);
         const had=mix.get(next)||0;next.reset();next.play();next.paused=true;mix.set(next,had);next.setEffectiveWeight(current?had:1);span=fadeLeft=current?Math.max(fade,1e-4):0;current=next;
       }
       next.paused=true;next.time=Math.max(0,Math.min(time,next.getClip().duration));
+      const was=also;also=along.filter(([n])=>actions[n]&&actions[n]!==current).map(([n,t,share])=>{
+        const a=actions[n];if(!a.isScheduled()){a.reset();a.play();a.setEffectiveWeight(0);}
+        a.paused=true;a.time=Math.max(0,Math.min(t,a.getClip().duration));return [a,share];});
+      for(const [a] of was)if(a!==current&&!also.some(([b])=>b===a)&&!(fadeLeft>0&&mix.has(a)))a.stop();
+      if(was.length&&!also.length&&fadeLeft<=0)current.setEffectiveWeight(1);
     },
     // Hard switch for scripted sequences (cinematics): this clip at this time, at full weight, now. No cross-fade, so it also works with mixer.update(0).
     pose(name,time){
       const next=actions[name];if(!next)return false;
-      fadeLeft=0;for(const a of Object.values(actions))if(a!==next&&a.isScheduled())a.stop();   // also when this very clip was still fading in
+      fadeLeft=0;also=[];for(const a of Object.values(actions))if(a!==next&&a.isScheduled())a.stop();   // also when this very clip was still fading in
       if(next!==current){next.reset();next.play();current=next;}
       next.enabled=true;next.setEffectiveWeight(1);next.paused=true;next.time=Math.max(0,Math.min(time,next.getClip().duration));mixer.update(0);return true;
     },
@@ -81,8 +87,11 @@ export function instantiate(model,{ink=.022,inkColor='#101216',hide=[],preserveM
       }
     },
     update(dt){
-      if(fadeLeft>0){fadeLeft=Math.max(0,fadeLeft-dt);const k=1-fadeLeft/span;
-        for(const [a,w] of mix)if(a===current)a.setEffectiveWeight(w+(1-w)*k);else if(k<1)a.setEffectiveWeight(w*(1-k));else a.stop();}
+      if(fadeLeft>0||also.length){
+        fadeLeft=Math.max(0,fadeLeft-dt);const k=span?1-fadeLeft/span:1,shared=also.reduce((n,[,s])=>n+s,0);
+        for(const [a,share] of [[current,1-shared],...also])a.setEffectiveWeight((mix.get(a)||0)*(1-k)+share*k);
+        for(const [a,w] of mix)if(a!==current&&!also.some(([b])=>b===a)){if(k<1)a.setEffectiveWeight(w*(1-k));else{a.stop();mix.delete(a);}}
+      }
       mixer.update(dt);
     }};
 }

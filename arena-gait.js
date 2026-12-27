@@ -78,3 +78,21 @@ export function groundGait(s,p,{dt=0,travelled=0,stride,phase=0,walking=false,bl
 }
 // Something else took over (a blow, a jump, a guard): the next stride starts afresh.
 export function leaveGait(s,dt){s.mode='';s.ran=(s.ran??9)+dt;s.speed=0;s.fx=undefined;s.walk=undefined;}
+
+// Steps in a guard. guard_walk goes along the line of the fight, guard_side across it (to his weapon side); a clip runs backwards for the other way,
+// moved by its duty so that the same boot is in the air at the same moment. Mixed in the right shares, the boot on the deck goes back exactly as
+// fast as the body goes on, whichever way that is. ahead, across: how far he came since the last frame, seen from his drawn body, which a guard
+// turns to the audience. What the two leave over belongs to the stance itself, for the moment in which he changes his mind.
+export function guardSteps(s,{ahead,across,stride,dt=0,fresh=false}){
+  const duty=stride.guardDuty,a=ahead/stride.guard_walk,b=across/stride.guard_side,n=Math.abs(a)+Math.abs(b),turn=x=>((x%1)+1)%1;
+  if(fresh)s.x=s.y=s.phase=0;
+  if(n>1e-6){
+    if(!fresh&&a*s.x+b*s.y<0){s.x=-s.x;s.y=-s.y;s.phase=turn(duty-s.phase);}   // right about: the same clips from the same frame, run the other way
+    if(fresh)s.phase=duty<.6?.25:(Math.abs(a)>Math.abs(b)?a>0:b<0)?.8:.3;   // the boot on the side he goes to is already in the air, both are where the stance has them
+    const k=fresh?1:1-Math.exp(-dt*16);s.x+=(a/n-s.x)*k;s.y+=(b/n-s.y)*k;s.phase=turn(s.phase+n);
+  }
+  const at=way=>way<0?turn(duty-s.phase):s.phase,walk=Math.abs(s.x),side=Math.abs(s.y);
+  return {walk:{share:walk,frame:at(s.x)*16},side:{share:side,frame:at(s.y)*16},rest:Math.max(0,1-walk-side)};
+}
+// A step over the deck as he sees it: ahead of his drawn body (turned by yaw, 0 looks along +z), and across it to his weapon side.
+export const bodyWay=(x,z,yaw)=>({ahead:x*Math.sin(yaw)+z*Math.cos(yaw),across:x*Math.cos(yaw)-z*Math.sin(yaw)});

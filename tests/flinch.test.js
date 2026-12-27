@@ -10,6 +10,7 @@ import {STEP,createWorld,step,attack,heavy,grab} from '../arena-core.js';
 import {CHARACTER_IDS} from '../arena-roster.js';
 import {updateGuard,wearGuard,disposeGuard} from '../arena-guards.js';
 import {FLINCH,GUARD,hitReaction,flinchPose,guardPose} from '../arena-flinch.js';
+import {guardSteps,bodyWay} from '../arena-gait.js';
 
 const ANSWERS=['high','low','left','right','back','stagger'];
 const duel=(a='swordsman',b='guardian')=>{const w=createWorld({chars:[a,b]});w.training=true;w.crates=[];w.pieces=[];const [p,q]=w.fighters;Object.assign(p,{x:0,z:3,fx:1,fz:0});Object.assign(q,{x:1.6,z:3,fx:-1,fz:0});return {w,p,q};};
@@ -193,7 +194,55 @@ for(const id of Object.keys(TRIPO_CHARS))test(id+' guards braced, in a stance th
   const ARMS={guardian:['bone_33'],brawler:['tripo0_Left_Limb_3','tripo0_Right_Limb_3']}[id]||[],bone=n=>limbs.find(b=>b.name===n),up=n=>where(bone(n)).y-where(head).y;
   for(const n of ARMS){assert.ok(up(n)>-.6,`${n} ${up(n).toFixed(2)} below his head`);const out=where(bone(n)).z-where(head).z;assert.ok(out>.05,`${n} ${out.toFixed(2)} ahead of his head`);}
   const same=(a,b)=>{pose(...a);const one=limbs.map(where);pose(...b);limbs.forEach((o,i)=>assert.ok(where(o).distanceTo(one[i])<.02,`${a} is not ${b}: ${o.name}`));},stance=['guard',GUARD.loop];
-  same(['guard',GUARD.last],stance);same(['guard_hit',8],stance);same(['guard_heavy',16],stance);same(['guard_parry',12],stance);same(['guard_walk',0],['guard_walk',16]);
+  same(['guard',GUARD.last],stance);same(['guard_hit',8],stance);same(['guard_heavy',16],stance);same(['guard_parry',12],stance);same(['guard_walk',0],['guard_walk',16]);same(['guard_side',0],['guard_side',16]);
   const pace=tripoStride(TRIPO_CHARS[id]).guard_walk/16;pose('guard_walk',1);let was=toe();
   for(let f=2;f<=7;f++){pose('guard_walk',f);const now=toe();assert.ok(Math.abs(was-now-pace)<.02,`frame ${f}: the boot goes ${(was-now).toFixed(3)}, the body ${pace.toFixed(3)}`);was=now;}
+});
+// He may go any way while he guards, also sideways and slantwise, and a guard turns his body to the audience: guard_walk and guard_side are mixed
+// by guardSteps() so that the boot on the deck stays where it was put down.
+for(const id of Object.keys(TRIPO_CHARS))test(id+' steps in his guard whichever way he goes: the boot on the deck stays where it is',async()=>{
+  const g=await load(id,true),body=g.tripoSway.body,stride=tripoStride(TRIPO_CHARS[id]),v=new THREE.Vector3(),show=()=>{g.root.updateMatrixWorld(true);body.skeleton.update();},at=i=>body.getVertexPosition(i,v).applyMatrix4(body.matrixWorld);
+  g.pose('guard',GUARD.loop/24);show();
+  const all=[];for(let i=0;i<body.geometry.attributes.position.count;i++){at(i);all.push([i,v.y,v.z]);}
+  const deck=Math.min(...all.map(a=>a[1])),low=all.filter(a=>a[1]<deck+.12),mid=low.reduce((n,a)=>n+a[2],0)/low.length;
+  const soles=[low.filter(a=>a[2]>=mid),low.filter(a=>a[2]<mid)].filter(l=>l.length>12).map(l=>l.filter((_,i)=>i%Math.ceil(l.length/30)===0).map(a=>a[0]));
+  const boots=()=>soles.map(l=>{let x=0,z=0,y=9;for(const i of l){at(i);x+=v.x;z+=v.z;y=Math.min(y,v.y);}return [x/l.length,z/l.length,y];}),floor=Math.min(...boots().map(b=>b[2]));   // as the sampled soles stand in the stance
+  // ahead is +z, his weapon side +x (the model looks along +z)
+  for(const [ahead,across] of [[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,-.7],[.7,-.7],[-.7,.7]]){
+    const s={},pace=1.2/60;let was=null,slip=0,way=0,lift=0;
+    for(let i=0;i<70;i++){
+      const n=guardSteps(s,{ahead:ahead*pace,across:across*pace,stride,dt:1/60,fresh:!i});assert.ok(n.walk.share+n.side.share+n.rest<1+1e-9);
+      g.set('guard_walk',n.walk.frame/24,{along:[['guard_side',n.side.frame/24,n.side.share],['guard',GUARD.loop/24,n.rest]]});g.update(1/60);show();const now=boots();
+      if(i>14){const k=now.length>1&&now[1][2]<now[0][2]?1:0;lift=Math.max(lift,...now.map(b=>b[2]-floor));
+        if(now[k][2]<floor+.04&&was[k][2]<floor+.04){slip+=Math.hypot(now[k][0]-was[k][0]+across*pace,now[k][1]-was[k][1]+ahead*pace);way+=pace;}}
+      was=now;
+    }
+    const share=slip/way;assert.ok(way>.4&&share<.25,`${[ahead,across]}: slides ${(share*100).toFixed(0)}% of the way`);assert.ok(lift>.05,`${[ahead,across]}: lifts ${lift.toFixed(2)}`);
+  }
+});
+test('in a guard he changes his mind without a jump: the shares move over the stance, a clip turns round only while it is not shown',()=>{
+  const stride=tripoStride(TRIPO_CHARS.guardian),s={},pace=1.2/60;let was=null;
+  for(let i=0;i<160;i++){
+    const [a,b]=i<40?[1,0]:i<80?[-1,0]:i<120?[0,1]:[-.7,-.7],n=guardSteps(s,{ahead:a*pace,across:b*pace,stride,dt:1/60,fresh:!i});
+    if(was)for(const k of ['walk','side']){const d=Math.abs(n[k].frame-was[k].frame),jump=Math.min(d,16-d);assert.ok(jump<1||n[k].share<.12&&was[k].share<.28,`${k} jumps ${jump.toFixed(1)} frames at a share of ${was[k].share.toFixed(2)}`);assert.ok(Math.abs(n[k].share-was[k].share)<.5);}
+    was=n;
+  }
+  const still=guardSteps(s,{ahead:0,across:0,stride,dt:1/60});assert.equal(still.walk.frame,was.walk.frame,'pushed against a wall he does not tread on the spot');
+});
+test('a step over the deck is told apart by the drawn body, whichever way it is turned; the driver uses that and passes the second clip on',()=>{
+  for(let yaw=-3;yaw<=3.1;yaw+=.5)for(const [ahead,across] of [[1,0],[0,1],[-.6,.8]]){
+    const o=new THREE.Object3D();o.rotation.y=yaw;const v=new THREE.Vector3(across,0,ahead).applyEuler(o.rotation),n=bodyWay(v.x,v.z,yaw);   // on the model ahead is +z, his weapon side +x
+    assert.ok(Math.hypot(n.ahead-ahead,n.across-across)<1e-9,`${yaw}: ${JSON.stringify(n)}`);
+  }
+  const src=fs.readFileSync(new URL('../arena.js',import.meta.url),'utf8'),drive=src.slice(src.indexOf('function driveGlb'),src.indexOf('const NETWORK_INPUT_RATE'));
+  assert.ok(drive.indexOf('bodyWay(')>drive.indexOf('m.body.rotation.y+=g.openYaw'),'after the body has been turned to the audience');
+  assert.match(drive,/g\.set\(name,time,\{[^\n]*along\}\);/);assert.match(drive,/came=netRole==='guest'/);
+});
+test('right about in a guard: the boots go back from where they are',()=>{
+  const stride=tripoStride(TRIPO_CHARS.swordsman),pace=1.2/60;
+  for(const [a,b] of [[1,0],[0,1],[.7,.7],[-.7,.7]])for(let n=20;n<40;n++){
+    const s={};let was;for(let i=0;i<n;i++)was=guardSteps(s,{ahead:a*pace,across:b*pace,stride,dt:1/60,fresh:!i});
+    const now=guardSteps(s,{ahead:-a*pace,across:-b*pace,stride,dt:1/60});
+    for(const k of ['walk','side'])if(was[k].share>.02){const d=Math.abs(now[k].frame-was[k].frame);assert.ok(Math.min(d,16-d)<1&&Math.abs(now[k].share-was[k].share)<.02,`${[a,b]} ${n} ${k}`);}
+  }
 });

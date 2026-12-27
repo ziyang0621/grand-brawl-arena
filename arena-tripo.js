@@ -29,7 +29,10 @@ export const TRIPO_CHARS={
   cook:{url:'models/tripo-cook-animated.glb',scale:3.8,hipX:.014,...LEG(1.0986,.49,.32),carryBottom:.58,look:{head:'Head_0',neck:'Spine_1',neckShare:.2},sway:{hair:.6,cloth:.9}},
   stormcaller:{url:'models/tripo-stormcaller-animated.glb',scale:3.7,hipX:.033,...LEG(.985,.43,.32),carryBottom:.45,look:{head:'Head_1',neck:'Head_0',neckShare:.45},sway:{hair:1.2,cloth:.9,hairMax:.045}},
 };
-export function tripoStride(cfg){const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty;return {walk:w,carry_walk:w,guard_walk:cfg===TRIPO_CHARS.cook?2*.036*cfg.walk.amp/.18*cfg.scale/.5:2*.075*cfg.walk.amp/.18*cfg.scale/.6,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};}
+export function tripoStride(cfg){
+  const w=2*cfg.walk.amp*cfg.scale/cfg.walk.duty,unit=cfg.walk.amp/.18*cfg.scale,hops=cfg===TRIPO_CHARS.cook;   // guard_*: REACH, SIDE and HOP of tools/blender/tripo_guard.py
+  return {walk:w,carry_walk:w,guard_walk:hops?2*.036*unit/.5:2*.075*unit/.6,guard_side:hops?2*.036*unit/.5:2*.07*unit/.6,guardDuty:hops?.5:.6,run:2*cfg.run.amp*cfg.scale/cfg.run.duty};
+}
 
 // Idle art direction, in upright actor coordinates. Rotate a chain in the
 // first frame's parent basis; apply the same offset to every quaternion key

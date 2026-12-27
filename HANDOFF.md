@@ -1,6 +1,6 @@
 # 接手说明（给其他 AI / 开发者）
 
-## 从这里开始 · v129 · 2026-12-26
+## 从这里开始 · v130 · 2026-12-26
 
 **工作目录是 `~/grand-brawl-arena`。** 请留意 `~/Documents/New project 2` 下的同名副本。先在 Home 目录确认工作树和版本。
 
@@ -11,7 +11,7 @@ git log -1 --oneline
 node --test tests/full-practice.test.js
 ```
 
-v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。v125 至 v128 随后也已推送。v129 是否已提交以 git 为准。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
+v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-controls`。v125 至 v129 随后也已推送。v130 是否已提交以 git 为准。用 `git log -1` 和 `git status -sb` 核对本地与远端。提交时排除 `.DS_Store`、`.claude/` 和临时截图。`main` 仍是很旧的版本。
 
 ### 启动和复验
 
@@ -28,7 +28,20 @@ v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-contro
 
 [开发进度](PROGRESS.md) 汇总各版本。[操作说明](README.md) 供试玩和查键。[模型重建](tools/blender/README.md) 记录导出流程。[路线图](PS2_ROADMAP.md) 以 v114 为基线，判断功能是否完成时优先看当前代码和下方更新记录。
 
-## v115–129 更新记录（新到旧）
+## v115–130 更新记录（新到旧）
+
+### v130 防守时横着走、斜着走的脚步
+
+**只改了动作。** 防守的移动速度、减伤和判定都没变。
+
+- **原因**。防守时身体会转向观众（`GUARD_LOOK` 的 `open`），而碎步只有前后一种，所以往上下走时脚贴着地滑，往前走也会斜着滑一点。
+- **片段**。六人各加一个 `guard_side`（16 帧，朝武器一侧走，反方向倒放），写在 [tripo_guard.py](tools/blender/tripo_guard.py)。灶火单脚站，所以是横着小跳。步幅 `REACH`、`SIDE`、`HOP` 和 arena-tripo.js 的 `tripoStride` 用同样的数，改一处要改两处。
+- **选步**。arena-gait.js 的 `bodyWay` 按画面上身体的朝向，把这一帧的位移拆成前后和横向两份，`guardSteps` 再算出 `guard_walk` 和 `guard_side` 各占多少、放到哪一帧。突然往回走时，同一个片段从同一帧倒着放。速度短暂归零不超过 0.1 秒，仍算在走。
+- **混合**。arena-glb.js 的 `set()` 多了 `along`：几个片段分享权重，总和始终为 1。
+- **流沙**。拉力和脚步几乎抵消，实际位移的方向会来回跳，所以在流沙里改用速度的方向。
+- **结果**。踩地的脚滑动占位移的比例：横向从 109–168% 降到 3–16%，斜向从 36–113% 降到 2–19%，前后从 27–42% 降到 5–18%（原来的数只量了红帆和灶火）。
+- **测试**。全部 641 项通过。`tests/flinch.test.js` 让六人各往八个方向走，量踩地的脚有没有滑；另外检查往回走不跳帧。`tests/blend.test.js` 检查分享权重。
+- **没有测过**。真实手机、两台设备联机（联机访客只在一个页面里模拟过）。
 
 ### v129 六人各自的防守架势、角色平衡
 
@@ -64,7 +77,7 @@ v115–124 已于 2026-12-23 合成一个提交，推送到 `origin/touch-contro
 - **数值**。蓝潮：J 9/12/21 → 7/10/17，抓投 11+8 → 9+6.5，飞盾伤害 17 → 14、冷却 0.7 → 0.95、多飞一点，挑飞和盾冲去掉 1.2 倍加成。铁拳：U 距离 3.3 → 3.6、冷却 0.8 → 0.72，J 去掉 1.15 倍加成，抓投 1.25 → 1.1 倍。火哨：U 12 → 11，J 7/7/12 → 8/8/14。灶火：U 冷却 1.1 → 1.25、风刃 6 → 5，J 5/6/8 → 6/7/10，移动和空中攻击去掉 1.05 倍加成。云雀：雷球速度 12 → 13。红帆不变。
 - **难度**。电脑比 v128 稍难打。cpu-lab 里固定打法的玩家在简单 / 普通 / 困难的胜率：狂按 J 从 82 / 71 / 37% 变为 82 / 65 / 32%，混合打法从 61 / 57 / 20% 变为 54 / 48 / 21%，只用重击从 33 / 19 / 16% 变为 23 / 15 / 9%。只站远处放 U 的脚本玩家打普通电脑，胜率约降三成（火哨、灶火、云雀平均 16% → 11%）。其中一部分来自电脑挡得住飞行道具，其余来自六人数值和近战电脑更会贴近，所以只调 `shots` 找不回多少。不要恢复提前放下盾的旧写法。
 - **测试**。全部 631 项通过。新增 [tests/blend.test.js](tests/blend.test.js)（动作混合、观众会动），`tests/flinch.test.js` 逐个检查六人的架势，`tests/balance.test.js` 收紧到 35–65%，并检查电脑举盾能撑到打中、反应时间没被跳过、不去硬挡飞盾。
-- **已知**。困难档的铁拳仍偏弱（约 40%），火哨和灶火约 55%。每换一次角色开局，显存里会多留约 10 张贴图（旧问题，arena-models.js 的 `disposeFighter` 没有释放骨骼贴图）。防守时横向移动，脚会滑，因为碎步片段只有前后。站在平台边缘时，后脚会悬空。云雀下方的手贴近看仍有小缝。
+- **已知**。困难档的铁拳仍偏弱（约 40%），火哨和灶火约 55%。每换一次角色开局，显存里会多留约 10 张贴图（旧问题，arena-models.js 的 `disposeFighter` 没有释放骨骼贴图）。防守时横向滑步已在 v130 修好。站在平台边缘时，后脚会悬空。云雀下方的手贴近看仍有小缝。
 - **没有测过**。真实手机、两台设备联机，真人对三档难度的手感。
 
 ### v128 六人全新奥义、奥义录像
@@ -230,7 +243,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 ```
 
 - `serve.js` 只公开白名单文件：**新增 `.js` 模块必须加进白名单**，否则 404。它还把 `/models/tripo-pirate.glb` 映射到 `models/tripo-pirate-animated.glb`。
-- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=129` 和 `arena.css?v=49`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
+- 更新资源版本时核对 `three-preview.html` 的 `arena.js?v=130` 和 `arena.css?v=49`，同时更新 `index.html` 的自动跳转与手动入口。修改 `serve.js` 的白名单后需重启本机服务。
 - URL 加 `?debug` 会暴露 `window.__brawl`（`world`、`models`、`camera`、`renderer`、`selection`、`startMatch()`、`run(秒,fps,是否渲染)`）。
 - 截图：`node tools/shoot.mjs <url> <输出前缀> <宽> <高> <steps.json>`，用无头 Chrome（swiftshader）。steps 是 `[{eval:"..."},{shot:"name",at:"返回[x,y,w,h]的js",scale:2}]`。先 `window.requestAnimationFrame=()=>0` 停掉页面循环，再用 `__brawl.run()` 推进。软件渲染很慢，CSS 动画需要冻结才能截到。静态截图可核对构图和姿态，连续步态、镜头舒适度与输入延迟需要实机试玩。
 
@@ -249,7 +262,7 @@ npm test                  # Node 23：PATH=/opt/homebrew/opt/node@23/bin:$PATH�
 | `arena-stage.js` / `arena-paint.js` | 场地布景、护栏与建筑破坏显示、程序纹理 |
 | `arena-session.js` / `arena-touch.js` | 房间与输入辅助逻辑、手柄映射、触屏输入 |
 | `arena-feedback.js` / `arena-strikes.js` / `arena-framing.js` | 命中和步态反馈、攻击轨迹、取景 |
-| `arena-gait.js` / `arena-flinch.js` / `arena-down.js` / `arena-throws.js` | 选择并推进动作片段：跑停、受击方向、击倒、抓取投掷。`arena-throws.js` 的位置和时间也供模拟使用 |
+| `arena-gait.js` / `arena-flinch.js` / `arena-down.js` / `arena-throws.js` | 选择并推进动作片段：跑停、防守碎步、受击方向、击倒、抓取投掷。`arena-throws.js` 的位置和时间也供模拟使用 |
 | `arena-cine.js` | 三级奥义的节奏、机位选择和遮挡处理 |
 | `arena-ult-*.js` / `arena-films.js` / `arena-film.js` | 六人的奥义演出（镜头、站位、特效），登记表，演员摆位和接口说明 |
 | `arena-fx.js` / `fx-demo.html` | 演出用的特效工具箱和预览页 |

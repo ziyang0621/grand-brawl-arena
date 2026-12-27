@@ -7,6 +7,9 @@ guard_heavy   (16)         a heavy blow: 2 = driven back over the rear leg, held
                            back, 16 = the stance
 guard_parry   (12)         a perfect guard: 2 = the whole body thrown forward behind the shield / blade / shin, 5 held, 12 = the stance
 guard_walk    (16, loops)  shuffling in the stance: the front foot reaches, the rear foot follows; the game ties it to the way covered
+guard_side    (16, loops)  the same across the line of the fight, to the weapon side (+Y). The game mixes the two by the way he really goes and plays
+                           each backwards for the other way, so in both the front foot is in the air around .8 and the rear foot around .3
+                           (the cook has only the standing leg: on the deck to .5, in the air after it)
 
 arena-flinch.js scrubs these by the simulation, so change the marks in both places.
 Units and frame as everywhere: X forward, Y to the weapon side, Z up; hands from the shoulder, feet as offsets from the ready stance, pirate units.
@@ -21,15 +24,17 @@ yaw > 0 brings the shield shoulder (-Y) forward. Extra keys of a stance, all ble
   turn            bare forearms turned about their own length (degrees); fist 0..1 closes the hands
   bend            0..1 = the arms are solved with their real length, for a rig whose arm bones are stored too short
 `push` is added at mark 10 of guard_heavy, where he shoves back. `clasp` lays the palm of the off hand on a barrel, see apply_pose.
-`first` changes the first step on the way in (frame STEP), and a style may bring its own `walk(t, pose)` for guard_walk.
+`first` changes the first step on the way in (frame STEP), and a style may bring its own `walk(t, pose)` for guard_walk and `across(t, pose)` for
+guard_side; `side` is an offset from the stance all through guard_side.
 """
 from math import cos, pi, sin
 from mathutils import Vector
 import tripo_throws
 
-CLIPS = dict(guard=36, guard_hit=8, guard_heavy=16, guard_parry=12, guard_walk=16)
+CLIPS = dict(guard=36, guard_hit=8, guard_heavy=16, guard_parry=12, guard_walk=16, guard_side=16)
 STEP, BRACED, LOOP = 3, 6, 12
 REACH = .075          # half a shuffle, on the deck for .6 of the cycle: arena-tripo.js tripoStride()
+SIDE = .07            # the same for guard_side
 
 REST = dict(tripo_throws.REST, shield=(.62, -.78, 0), brace=0, ride=0, along=.24, eR=(-.15, 1, -.2), eL=(-.15, -1, -.2), elbows=0, boots=(0, 0), soles=(0, 0),
             turn=0, fist=0, bend=0)
@@ -76,7 +81,7 @@ STYLES['sword'] = dict(
     hit=dict(R=(-.057, .01, .004), lean=-9, dz=-.022, dx=-.022, hp=8, roll=-2),
     heavy=dict(R=(-.084, -.012, -.004), axis=(-.08, .04, .02), lean=-25, yaw=6, dz=.004, dx=-.10, hp=15, hy=-4, roll=-3, RF=(-.025, 0, 0)),
     parry=dict(R=(.062, .024, .052), lean=10, yaw=-13, dz=-.012, dx=.09, hp=-6, hy=8, LF=(.07, 0, 0), RF=(sword_heel(22)[0], 0, sword_heel(22)[1]), boots=(22, 0)),
-    walk=sword_walk)
+    walk=sword_walk, side=dict(RF=(.02, 0, 0)))
 # ---- end swordsman
 
 # ---- brawler: a low, wide stance and a tight double wall of forearms, fists closed, the face looking out over them
@@ -101,7 +106,7 @@ STYLES['fist'] = dict(
     heavy=dict(L=(.010, 0, -.056), R=(-.002, 0, -.050), lean=-24, dz=-.045, dx=-.13, hp=11, RF=(-.01, .01, 0), LF=(-.02, 0, 0)),
     push=dict(L=(.040, 0, .01), R=(.040, 0, .01), lean=6, dx=-.018, hp=-5),
     parry=dict(L=(.010, -.080, .085), R=(.015, .085, .095), lean=16, yaw=4, dz=-.01, dx=.065, hp=-14, turn=-85, RF=(.075, 0, 0), LF=(.09, 0, 0)),
-    walk=fist_walk)
+    walk=fist_walk, side=dict(RF=(.05, 0, 0)))
 # ---- end brawler
 
 # ---- gunner: side-on behind his pistol, held across him like a bar, the weight on the rear leg
@@ -131,6 +136,17 @@ def hop(t, pose):
     pose['boots'] = pose['boots'] + Vector((22 * sin(pi * u), 0))
 
 
+def hop_side(t, pose):
+    """The same hop to the weapon side."""
+    u = min(1, max(0, (t - .5) / .5))
+    y = HOP * (1 - 4 * t) if t < .5 else HOP * (-1 + 2 * smooth(u))
+    up = sin(pi * u) if t > .5 else -.45 * sin(2 * pi * t)
+    pose['RF'] = pose['RF'] + Vector((0, y, .085 * sin(pi * u)))
+    pose['LF'] = pose['LF'] + Vector((0, 0, .045 * up))
+    pose['dz'] += .05 * up
+    pose['boots'] = pose['boots'] + Vector((22 * sin(pi * u), 0))
+
+
 # The arms of this scan hang on the head, which the game tips up towards the enemy: the hands sit a little further back here than they show.
 # soles 9: capped at 1 by the exporter, so the shoe is flat from the first frame on, before the shin leans over it
 STYLES['kick'] = dict(
@@ -140,7 +156,7 @@ STYLES['kick'] = dict(
     hit=dict(LF=(-.05, -.025, -.03), L=(.005, 0, .018), dz=-.03, dx=-.02, lean=5, hp=-2),
     heavy=dict(LF=(-.075, -.045, -.06), L=(.025, -.005, .045), dz=-.05, dx=-.09, lean=14, hp=-10),
     parry=dict(LF=(.29, -.03, .136), R=(-.01, 0, 0), dz=.05, dx=.06, lean=-9, yaw=-8, hp=6, hy=5, soles=(0, -.8)),
-    walk=hop)
+    walk=hop, across=hop_side)
 # ---- end cook
 
 # ---- stormcaller: braced behind the upright staff like behind a door in a gale, the main hand low, the off hand high on the shaft
@@ -194,8 +210,18 @@ STYLES['staff'] = dict(
     clasp=dict(round_shaft(STAND, 27, 18), thick=.026, deep=.6),
     grip=dict(turn=42, R=dict(fingers=(88, 82, 52), side=15, thumb=((.76, .57, .3), (.8, .15, -.6), (.1, -.1, -1))),
               L=dict(fingers=(50, 58, 54), side=0, thumb=((0, 0, 1),) * 3)),
-    walk=storm_shuffle)
+    walk=storm_shuffle, side=dict(RF=(.03, 0, 0)))
 # ---- end stormcaller
+
+
+def side_step(t, pose):
+    """The boots pass each other a lunge apart, so they never touch; the hips swing over the boot that carries him."""
+    for foot, ph in (('LF', 0), ('RF', .5)):
+        u = (t + ph) % 1
+        y = SIDE * (1 - 2 * u / .6) if u < .6 else SIDE * (-1 + 2 * smooth((u - .6) / .4))
+        pose[foot] = pose[foot] + Vector((0, y, 0 if u < .6 else sin(pi * (u - .6) / .4) * .035))
+    pose['dy'] -= .012 * sin(2 * pi * (t - .05))
+    pose['dz'] += .006 * sin(4 * pi * t)
 
 
 def add(pose, offset, w):
@@ -231,7 +257,8 @@ def animate(name, t, style, body, feet, right, left, axis):
         h = own['parry']
         keys = [(0, add(full, h, .5)), (2, add(full, h, 1)), (5, add(full, h, .85)), (12, full)]
     else:
-        keys = [(0, full), (16, full)]
+        base = add(full, own.get('side', {}), 1) if name == 'guard_side' else full
+        keys = [(0, base), (16, base)]
     flat = ready.keys()
     pose = {k: tripo_throws.curve([(q, d[k]) for q, d in keys], f) for k in flat}
     if name == 'guard_hit' or name == 'guard_heavy' or name == 'guard_parry':     # sudden: at rest on the peak, not swinging through it
@@ -245,6 +272,8 @@ def animate(name, t, style, body, feet, right, left, axis):
             z = 0 if u < .6 else sin(pi * (u - .6) / .4) * .035
             pose['LF' if i else 'RF'] = pose['LF' if i else 'RF'] + Vector((x, 0, z))
         pose['dz'] += .006 * sin(4 * pi * t)
+    elif name == 'guard_side':
+        own.get('across', side_step)(t, pose)
     right, left, axis = tripo_throws.put(pose, body, feet)
     if pose['brace'] > .001:
         body['shield'] = (Vector(pose['shield']).normalized(), min(1, pose['brace']))

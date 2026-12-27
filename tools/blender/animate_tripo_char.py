@@ -644,7 +644,7 @@ def apply_pose(body, right, left, axis, feet, name):
                 if b.children:
                     flat = Quaternion(SPINE_FRONT, math.radians(pitch)) @ rest[b.name].to_quaternion()
                     orient(b.name, pb[b.name].matrix.to_quaternion().slerp(flat, min(1, max(0, share))))
-    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'ult_ready', 'guard', 'guard_hit', 'guard_heavy', 'guard_parry', 'guard_walk', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
+    if SPEC['weapon'] == 'staff' and name in ('attack_c', 'upper', 'slam', 'idle', 'attack_a', 'attack_b', 'heavy', 'dash', 'shoot', 'skill', 'ult', 'ult_ready', 'guard', 'guard_hit', 'guard_heavy', 'guard_parry', 'guard_walk', 'guard_side', 'grab', 'hold', 'hold_walk', 'throw_fwd', 'throw_high'):
         left = right + axis * .24 + Vector((0, -.07, 0))      # the off hand rides the staff, a hand-span below the fist
     # Elbow bend direction: out and slightly back by default. The cook's narrow shoulders and long arms flare their elbows with that,
     # so his spec asks for 'back' (see tripo_specs.py); changing it for everyone doubled finger stretch on the others.
